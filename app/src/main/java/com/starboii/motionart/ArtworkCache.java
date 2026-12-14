@@ -34,6 +34,22 @@ final class ArtworkCache {
         //noinspection ResultOfMethodCallIgnored
         dir.mkdirs();
         index = loadIndex();
+        sweepOrphans();
+    }
+
+    /** Deletes entry files the index does not know (lost-index leftovers). */
+    private void sweepOrphans() {
+        File[] files = dir.listFiles();
+        if (files == null) return;
+        for (File f : files) {
+            String name = f.getName();
+            boolean keep = name.equals(INDEX_NAME)
+                    || (name.endsWith(".enc") && index.get(name) != null);
+            if (!keep) {
+                //noinspection ResultOfMethodCallIgnored
+                f.delete();
+            }
+        }
     }
 
     synchronized PayloadEnvelope put(PayloadEnvelope env) throws Exception {
@@ -144,9 +160,17 @@ final class ArtworkCache {
             Log.w(TAG, "cache index persist failed: " + e);
             return;
         }
-        if (!target.exists() || target.delete()) {
-            //noinspection ResultOfMethodCallIgnored
-            temp.renameTo(target);
+        // rename(2) replaces the destination atomically on Android; only
+        // fall back to delete-then-rename if the platform refuses.
+        if (!temp.renameTo(target)) {
+            if (target.delete()) {
+                //noinspection ResultOfMethodCallIgnored
+                temp.renameTo(target);
+            } else {
+                //noinspection ResultOfMethodCallIgnored
+                temp.delete();
+                Log.w(TAG, "cache index persist failed: rename refused");
+            }
         }
     }
 }
