@@ -3,7 +3,6 @@ package com.starboii.motionart;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Base64;
-import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -140,12 +139,5 @@ final class CacheIndex {
                     Long.parseLong(parts[4])));
         }
         return index;
-    }
-
-    /** Snapshot for tests and debugging; not used for persistence. */
-    synchronized List<Entry> entriesSnapshot() {
-        List<Entry> list = new ArrayList<>(entries.values());
-        Collections.reverse(list);
-        return list;
     }
 }
