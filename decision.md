@@ -73,6 +73,17 @@ Decisions taken for this milestone, by owner approval: Binder byte[] proof first
 
 One workflow quirk worth remembering: after an update that adds components, the first SystemUI restart did not inject the updated module; a second restart did. When a hook install line is missing after an update, restart SystemUI once more before debugging the module.
 
+## 2026-12-14: encrypted cache proven, shade is opt-in
+
+Milestone 5 (full design, built in small steps) is verified on device. The companion writes the payload through an encrypted cache (`noBackupFilesDir`, AES-256-GCM, Android Keystore key, hashed filenames, LRU/TTL index). After force-stopping both the companion and Morphe YouTube Music and restarting SystemUI, the lockscreen pulled `ipc gen=7` from a respawned companion process whose memory was empty. The bytes came from disk, decrypted. That was the point of the milestone.
+
+Two bugs found and fixed on the way, both worth remembering:
+
+- `Keystore.getEntry(alias, null)` fails on this Android version once the key exists. Use `getKey(alias, null)` for AndroidKeyStore secret keys.
+- The cache deleted entries on *any* decrypt failure, so one transient keystore error destroyed a good entry. Now only authentication failures (tamper, wrong AAD) delete; transient errors keep the entry for the next read.
+
+Surface policy, decided from device testing: lockscreen animates by default (no toggle). The notification shade is static by default, with a companion toggle ("Animate in notification shade", off by default) to opt in. The subtlety: lockscreen and shade share the same player view, so blocking the shade has to actively restore the stock drawable and stop our animation. Just skipping the swap leaves the lockscreen's animated drawable sitting in the shade. Verified on device both ways in logs (`stock restored` on shade entry, `applied from ipc` on lockscreen), with the shade opened remotely via `cmd statusbar expand-notifications`.
+
 ## Direction note: whole-lockscreen presentation is the goal eventually
 
 The small native album square was a proving ground, not the destination. The plan stays: animated artwork across the whole lockscreen as the immersive presentation mode, after the native-mode pipeline (detection, IPC, cache, providers) is proven. That remains deferred in v1 terms (charter §7.2, SRS FR-042), so no immersive work starts until its milestone. Recording it here so the intent is not lost between sessions.
