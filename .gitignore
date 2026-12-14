@@ -1,6 +1,9 @@
 *.iml
 .gradle/
 local.properties
+*.jks
+*.keystore
+google-services.json
 app/build/
 build/
 captures/
