@@ -7,12 +7,16 @@ import android.content.Intent;
 import android.content.ServiceConnection;
 import android.content.res.Resources;
 import android.graphics.drawable.Animatable;
+import android.graphics.drawable.Drawable;
 import android.os.Bundle;
 import android.os.IBinder;
 import android.widget.ImageView;
 
 import java.io.InputStream;
 import java.lang.reflect.Method;
+import java.util.Collections;
+import java.util.Map;
+import java.util.WeakHashMap;
 
 import io.github.libxposed.api.XposedInterface;
 import pl.droidsonroids.gif.GifDrawable;
@@ -42,6 +46,11 @@ final class SystemUiHook {
     private static volatile long ipcGeneration = -1;
 
     private static final GenerationGuard fetchGuard = new GenerationGuard();
+
+    /** Stock drawable per album view, captured before our first swap on it. */
+    private static final Map<ImageView, Drawable> ORIGINALS =
+            Collections.synchronizedMap(new WeakHashMap<>());
+    private static volatile boolean shadeBlockLogged;
 
     private static final ServiceConnection BRIDGE_CONNECTION = new ServiceConnection() {
         @Override
@@ -111,7 +120,7 @@ final class SystemUiHook {
         FetchResult fetched = fetchLatest();
         boolean shadeEnabled = fetched != null && fetched.shadeEnabled;
         if (!SurfacePolicy.shouldApply(isDeviceLocked(hostContext), shadeEnabled)) {
-            Diag.log("surface policy: shade animation off, keeping stock");
+            restoreStock(albumView);
             return;
         }
         PayloadEnvelope env = fetched != null ? fetched.envelope : null;
@@ -137,9 +146,15 @@ final class SystemUiHook {
         if (anim == null) return;
 
         if (needsSwap(albumView.getDrawable(), anim)) {
+            synchronized (ORIGINALS) {
+                if (!ORIGINALS.containsKey(albumView)) {
+                    ORIGINALS.put(albumView, albumView.getDrawable());
+                }
+            }
             albumView.setImageDrawable(anim);
             Diag.log("artwork applied from " + source);
         }
+        shadeBlockLogged = false;
         if (anim instanceof Animatable) {
             ((Animatable) anim).start();
         }
@@ -159,6 +174,36 @@ final class SystemUiHook {
             bindRequested = false;
             Reflect.onRuntimeFailure("bridge-bind", "bindService to companion bridge", t);
         }
+    }
+
+    /**
+     * The same player view is reused between lockscreen and shade, so a
+     * blocked surface must actively restore the stock drawable and stop
+     * our animation, not just skip applying.
+     */
+    private static void restoreStock(ImageView albumView) {
+        Drawable current = albumView.getDrawable();
+        if (SurfacePolicy.isAppliedDrawable(current, ipcDrawable, synthetic)) {
+            stop(ifAnimatable(ipcDrawable));
+            stop(ifAnimatable(synthetic));
+            Drawable original = ORIGINALS.get(albumView);
+            if (original != null && current != original) {
+                albumView.setImageDrawable(original);
+            }
+            shadeBlockLogged = false;
+            Diag.log("surface policy: shade animation off, stock restored");
+        } else if (!shadeBlockLogged) {
+            shadeBlockLogged = true;
+            Diag.log("surface policy: shade animation off, keeping stock");
+        }
+    }
+
+    private static Animatable ifAnimatable(Drawable d) {
+        return d instanceof Animatable ? (Animatable) d : null;
+    }
+
+    private static void stop(Animatable anim) {
+        if (anim != null) anim.stop();
     }
 
     private static boolean isDeviceLocked(Context context) {
