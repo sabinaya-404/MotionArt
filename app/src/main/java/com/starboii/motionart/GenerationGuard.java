@@ -14,8 +14,4 @@ final class GenerationGuard {
         lastSeen = generation;
         return true;
     }
-
-    synchronized long lastSeen() {
-        return lastSeen;
-    }
 }
