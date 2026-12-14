@@ -52,3 +52,15 @@ The cycle that works for on-device hook tests:
 3. Restart SystemUI with `adb shell am crash com.android.systemui`.
 4. Capture logs continuously to a file (`adb logcat` redirected). The device log buffer rotates fast; one-shot dumps after a manual trigger lose exactly the lines we need.
 5. Trigger on device: play a track, lock the phone, watch the album square. Then read the capture file.
+
+### Correction, same day: the GIFs were fine, our resource lookup was wrong
+
+After switching to android-gif-drawable, the first device test still failed, with a new clue: `GifIOException: GifError 103: Data is not in GIF format`. Error 103 on a file our own checker validated meant the bytes reaching the decoder were not our GIF at all.
+
+Cause: the hook runs in SystemUI and decoded through `albumView.getContext()`, which is SystemUI's context. `openRawResource(R.raw.synthetic_animation)` with that context resolves our resource ID against SystemUI's resources, returning unrelated bytes. All three earlier platform-decoder failures were this same bug wearing different clothes: Skia said "unimplemented" because the input was not an image it recognised, not because the GIFs were broken.
+
+Fix: load the asset through our own package context (`createPackageContext("com.starboii.motionart", CONTEXT_IGNORE_SECURITY)`). With correct bytes, android-gif-drawable decoded on the first try, `synthetic artwork applied` landed in the log, and the animation visibly cycled on the lock screen. SystemUI stayed stable, and the failure guard behaved as designed throughout (an earlier process even auto-disabled the swap after 20 decode failures, exactly the circuit breaker doing its job).
+
+Honest summary for future-me: the platform `ImageDecoder` path was never actually proven broken. It would probably work now with correct resources. We keep android-gif-drawable for now because it works, decodes synchronously, and fits the hook. If we later trim dependencies, retesting the platform path with correct resources is a legitimate small experiment, not a leap of faith.
+
+Lesson worth keeping: inside another app's process, never resolve your own resource IDs through the host's context. Package context first, host context for views only.
