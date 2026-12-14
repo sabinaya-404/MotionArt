@@ -59,6 +59,17 @@ public class CacheEntryCodecTest {
     }
 
     @Test
+    public void swappingTrackKeyInHeaderFailsAuthentication() throws Exception {
+        ArtworkCipher cipher = new ArtworkCipherTest.JceCipher();
+        byte[] encoded = CacheEntryCodec.encode(sample(1), cipher);
+        // Header layout: version(1) + generation(8) + trackLen(2) + trackKey.
+        // Rewrite "track-a" to "track-b": AAD must reject the moved ciphertext.
+        int trackOffset = 1 + 8 + 2;
+        encoded[trackOffset + 6] = (byte) 'b';
+        assertThrows(Exception.class, () -> CacheEntryCodec.decode(encoded, cipher));
+    }
+
+    @Test
     public void fileNameIsHashOfTrackKey() {
         String name = CacheEntryCodec.fileNameFor("track-a");
         assertTrue(name.endsWith(".enc"));
