@@ -1,6 +1,7 @@
 package com.starboii.motionart;
 
 import android.content.ComponentName;
+import android.content.SharedPreferences;
 import android.media.MediaMetadata;
 import android.media.session.MediaController;
 import android.media.session.MediaSessionManager;
@@ -28,6 +29,8 @@ public class PlaybackListenerService extends NotificationListenerService {
     private MediaSessionManager sessionManager;
     private ComponentName listenerComponent;
     private MediaController activeController;
+    private TrackPublisher publisher;
+    private String lastLoggedState = "";
 
     private final MediaSessionManager.OnActiveSessionsChangedListener sessionsChanged =
             controllers -> refreshActiveController();
@@ -75,6 +78,10 @@ public class PlaybackListenerService extends NotificationListenerService {
         instance = this;
         Log.i(TAG, "notification listener connected");
         try {
+            SharedPreferences prefs = getSharedPreferences("bridge_proof", MODE_PRIVATE);
+            GenerationCounter counter = new GenerationCounter(
+                    new PrefsGenerationStore(prefs, "generation"));
+            publisher = new TrackPublisher(this, new ArtworkCache(this), counter);
             sessionManager = getSystemService(MediaSessionManager.class);
             listenerComponent = new ComponentName(this, PlaybackListenerService.class);
             if (sessionManager != null) {
@@ -161,13 +168,25 @@ public class PlaybackListenerService extends NotificationListenerService {
         PlaybackState state = controller.getPlaybackState();
         currentPlaying = state != null && state.getState() == PlaybackState.STATE_PLAYING;
         currentPackage = controller.getPackageName();
-        if (currentIdentity != null) {
-            Log.i(TAG, "track: " + currentIdentity.title + " by " + currentIdentity.artist
-                    + " playing=" + currentPlaying + " pkg=" + currentPackage
-                    + " key=" + currentIdentity.trackKey);
-        } else {
-            Log.i(TAG, "session without usable metadata pkg=" + currentPackage
-                    + " playing=" + currentPlaying);
+        String stateKey = (currentIdentity != null ? currentIdentity.trackKey : "null")
+                + "|" + currentPlaying + "|" + currentPackage;
+        if (!stateKey.equals(lastLoggedState)) {
+            lastLoggedState = stateKey;
+            if (currentIdentity != null) {
+                Log.i(TAG, "track: " + currentIdentity.title + " by " + currentIdentity.artist
+                        + " playing=" + currentPlaying + " pkg=" + currentPackage
+                        + " key=" + currentIdentity.trackKey);
+            } else {
+                Log.i(TAG, "session without usable metadata pkg=" + currentPackage
+                        + " playing=" + currentPlaying);
+            }
+        }
+        if (currentIdentity != null && publisher != null) {
+            try {
+                publisher.publishIfChanged(currentIdentity);
+            } catch (Throwable t) {
+                Log.w(TAG, "track publish failed", t);
+            }
         }
     }
 }

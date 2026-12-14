@@ -56,19 +56,8 @@ public class MainActivity extends Activity {
         setContentView(R.layout.activity_main);
         cache = new ArtworkCache(this);
         SharedPreferences generationPrefs = getSharedPreferences(PREFS, MODE_PRIVATE);
-        generationCounter = new GenerationCounter(new GenerationCounter.Store() {
-            @Override
-            public long get() {
-                return generationPrefs.getLong(KEY_GENERATION, 0);
-            }
-
-            @Override
-            public void put(long value) {
-                // Synchronous write: apply() can lose the increment if the
-                // process dies right after the tap, reusing a generation.
-                generationPrefs.edit().putLong(KEY_GENERATION, value).commit();
-            }
-        });
+        generationCounter = new GenerationCounter(
+                new PrefsGenerationStore(generationPrefs, KEY_GENERATION));
 
         TextView status = findViewById(R.id.statusText);
         listenerStatus = findViewById(R.id.listenerStatusText);
