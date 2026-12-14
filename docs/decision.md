@@ -101,3 +101,12 @@ Deliberately not changed: the bridge keeps its UID package check instead of a si
 ## Direction note: whole-lockscreen presentation is the goal eventually
 
 The small native album square was a proving ground, not the destination. The plan stays: animated artwork across the whole lockscreen as the immersive presentation mode, after the native-mode pipeline (detection, IPC, cache, providers) is proven. That remains deferred in v1 terms (charter §7.2, SRS FR-042), so no immersive work starts until its milestone. Recording it here so the intent is not lost between sessions.
+
+Visual reference saved on 2026-12-14 (`docs/reference/apple-music-immersive/`, stills from a side-by-side clip of Apple Music vs Spotify on iPhone lock screens, same track both sides). What the Apple side shows, and what we want eventually:
+
+- Animated artwork fills the entire lockscreen edge to edge as a living background. The character moves and zooms across frames; it is video, not a looping picture-in-a-box.
+- Playback controls sit in a frosted glass card at the bottom, over the artwork. Nothing is boxed off.
+- The big lockscreen clock gives way to a small status line. The artwork is the screen.
+- Spotify in the same clip keeps its canvas inside the artwork card, with the wallpaper still visible around it. That is the confined look we already have in native mode, and the owner explicitly wants the Apple full-bleed behaviour instead for immersive mode.
+
+The reference video itself stays outside the repository (about 12 MB); the three stills in `docs/reference/apple-music-immersive/` carry the design intent without the weight. The iPhone is a reference device only: recordings are made on-device by the owner and shared as files. Nothing runs on or is extracted from the iPhone.
