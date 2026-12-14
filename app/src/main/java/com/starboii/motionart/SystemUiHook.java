@@ -63,6 +63,8 @@ final class SystemUiHook {
     private static volatile boolean fetchInFlight;
     private static volatile boolean lastShadeEnabled;
     private static volatile WeakReference<ImageView> lastAlbumView;
+    private static volatile WeakReference<Object> lastHolder;
+    private static volatile boolean keyguardListenerRegistered;
 
     private static final int MAX_DECODED_DIMENSION = 2048;
     private static final int MAX_DECODED_FRAMES = 600;
@@ -150,8 +152,10 @@ final class SystemUiHook {
         ImageView albumView = (ImageView) viewObj;
         Context hostContext = albumView.getContext();
         lastAlbumView = new WeakReference<>(albumView);
+        lastHolder = new WeakReference<>(holder);
 
         ensureBridge(hostContext);
+        ensureKeyguardListener(hostContext);
         scheduleFetch();
 
         if (!SurfacePolicy.shouldApply(isDeviceLocked(hostContext), lastShadeEnabled)) {
@@ -281,6 +285,34 @@ final class SystemUiHook {
 
     private static void stop(Animatable anim) {
         if (anim != null) anim.stop();
+    }
+
+    /**
+     * Surface switches (lock/unlock) can happen without any fresh bind or
+     * attach callback. Lock-state changes are the reliable trigger to
+     * re-evaluate the surface policy on the shared player view.
+     */
+    private static void ensureKeyguardListener(Context hostContext) {
+        if (keyguardListenerRegistered || hostContext == null) return;
+        try {
+            KeyguardManager km = (KeyguardManager)
+                    hostContext.getSystemService(Context.KEYGUARD_SERVICE);
+            if (km == null) return;
+            km.addKeyguardLockedStateListener(hostContext.getMainExecutor(), locked -> {
+                Object holder = lastHolder != null ? lastHolder.get() : null;
+                if (holder == null) return;
+                try {
+                    applyArtwork(holder);
+                } catch (Throwable t) {
+                    Reflect.onRuntimeFailure("keyguard-state",
+                            "re-evaluate artwork on lock state change", t);
+                }
+            });
+            keyguardListenerRegistered = true;
+            Diag.log("keyguard lock-state listener registered");
+        } catch (Throwable t) {
+            Reflect.onRuntimeFailure("keyguard-state", "register lock state listener", t);
+        }
     }
 
     private static boolean isDeviceLocked(Context context) {
