@@ -64,3 +64,7 @@ Fix: load the asset through our own package context (`createPackageContext("com.
 Honest summary for future-me: the platform `ImageDecoder` path was never actually proven broken. It would probably work now with correct resources. We keep android-gif-drawable for now because it works, decodes synchronously, and fits the hook. If we later trim dependencies, retesting the platform path with correct resources is a legitimate small experiment, not a leap of faith.
 
 Lesson worth keeping: inside another app's process, never resolve your own resource IDs through the host's context. Package context first, host context for views only.
+
+## Direction note: whole-lockscreen presentation is the goal eventually
+
+The small native album square was a proving ground, not the destination. The plan stays: animated artwork across the whole lockscreen as the immersive presentation mode, after the native-mode pipeline (detection, IPC, cache, providers) is proven. That remains deferred in v1 terms (charter §7.2, SRS FR-042), so no immersive work starts until its milestone. Recording it here so the intent is not lost between sessions.
