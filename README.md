@@ -6,7 +6,7 @@ MotionArt is an Android LSPosed module that displays animated music artwork insi
 
 ## Status
 
-Early development. Verified working on the target device: the guarded SystemUI hook, synthetic animated artwork in the native player (lockscreen by default, notification shade static unless enabled), companion-to-SystemUI payload transfer, and the encrypted local artwork cache. Not built yet: playback detection and artwork providers. See `docs/01-project-planning/project-charter.md` and `docs/02-requirements/requirements.md` for scope, and `docs/decision.md` for the running decision log.
+Early development. Verified working on the target device: the guarded SystemUI hook, synthetic animated artwork in the native player (lockscreen by default, notification shade static by default; the shade opt-in toggle is implemented but its on-device check is still pending), companion-to-SystemUI payload transfer, and the encrypted local artwork cache. Not built yet: playback detection and artwork providers. Current limitation: artwork payloads over about 900 KB are rejected until a shared-memory transport exists. See `docs/01-project-planning/project-charter.md` and `docs/02-requirements/requirements.md` for scope, and `docs/decision.md` for the running decision log.
 
 ## Target
 
@@ -19,7 +19,7 @@ Other devices and HyperOS versions are not supported yet.
 
 ## Build
 
-You need JDK 17 and an Android SDK with platform android-36 installed. Point `local.properties` at your SDK (`sdk.dir=...`), then:
+You need JDK 17 and an Android SDK with platform android-36 installed. Point `local.properties` at your SDK (`sdk.dir=your_sdk_dir_here`), then:
 
 ```powershell
 .\gradlew.bat :app:testDebugUnitTest :app:assembleDebug
