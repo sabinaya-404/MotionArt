@@ -1,4 +1,4 @@
-package com.sabinaya.motionart;
+package com.starboii.motionart;
 
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;

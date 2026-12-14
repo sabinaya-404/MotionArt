@@ -1,4 +1,4 @@
-package com.sabinaya.motionart;
+package com.starboii.motionart;
 
 import java.util.Map;
 import java.util.Set;

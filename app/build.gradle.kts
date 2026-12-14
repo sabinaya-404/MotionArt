@@ -3,11 +3,11 @@ plugins {
 }
 
 android {
-    namespace = "com.sabinaya.motionart"
+    namespace = "com.starboii.motionart"
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "com.sabinaya.motionart"
+        applicationId = "com.starboii.motionart"
         minSdk = 33
         targetSdk = 33
         versionCode = 1

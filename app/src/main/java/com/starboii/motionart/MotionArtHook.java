@@ -1,4 +1,4 @@
-package com.sabinaya.motionart;
+package com.starboii.motionart;
 
 import android.util.Log;
 
