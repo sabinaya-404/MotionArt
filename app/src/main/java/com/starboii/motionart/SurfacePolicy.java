@@ -1,0 +1,18 @@
+package com.starboii.motionart;
+
+/**
+ * Where the artwork is being shown decides whether animation applies.
+ *
+ * Lock screen: always animate (default on, no toggle).
+ * Notification shade: static stock artwork by default; animate only when
+ * the user has explicitly toggled shade animation on in the companion.
+ */
+final class SurfacePolicy {
+
+    private SurfacePolicy() {
+    }
+
+    static boolean shouldApply(boolean deviceLocked, boolean shadeEnabled) {
+        return deviceLocked || shadeEnabled;
+    }
+}
