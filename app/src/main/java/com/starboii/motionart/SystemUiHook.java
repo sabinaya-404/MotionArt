@@ -113,6 +113,28 @@ final class SystemUiHook {
             Diag.ok("artwork-swap",
                     "target=" + PANEL + "#setArtwork("
                             + MEDIA_DATA + ", " + MEDIA_HOLDER + ") mode=bridge-pull");
+
+            // Surface switches (lockscreen <-> shade) can happen without a
+            // fresh setArtwork bind; attachPlayer is the re-apply trigger.
+            try {
+                Method attachPlayer = Reflect.findMethod(panelCls, "attachPlayer", holderCls);
+                Reflect.hook(xposed, attachPlayer, chain -> {
+                    Object result = chain.proceed();
+                    if (!FailureGuard.isDisabled("artwork-attach")) {
+                        try {
+                            applyArtwork(chain.getArg(0));
+                        } catch (Throwable t) {
+                            Reflect.onRuntimeFailure("artwork-attach",
+                                    "callback attachPlayer, after: apply artwork", t);
+                        }
+                    }
+                    return result;
+                });
+                Diag.ok("artwork-attach",
+                        "target=" + PANEL + "#attachPlayer(" + MEDIA_HOLDER + ")");
+            } catch (Throwable t) {
+                Diag.fail("artwork-attach", PANEL + "#attachPlayer(" + MEDIA_HOLDER + ")", t);
+            }
             return true;
         } catch (Throwable t) {
             Diag.fail("artwork-swap",
