@@ -52,7 +52,7 @@ final class KeystoreCipher implements ArtworkCipher {
         try {
             KeyStore keyStore = KeyStore.getInstance("AndroidKeyStore");
             keyStore.load(null);
-            SecretKey existing = (SecretKey) keyStore.getEntry(ALIAS, null);
+            SecretKey existing = (SecretKey) keyStore.getKey(ALIAS, null);
             if (existing != null) return existing;
         } catch (GeneralSecurityException e) {
             throw e;
