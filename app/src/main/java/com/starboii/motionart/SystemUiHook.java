@@ -10,11 +10,13 @@ import android.graphics.drawable.Animatable;
 import android.graphics.drawable.Drawable;
 import android.os.Bundle;
 import android.os.IBinder;
+import android.os.SharedMemory;
 import android.widget.ImageView;
 
 import java.io.InputStream;
 import java.lang.reflect.Method;
 import java.lang.ref.WeakReference;
+import java.nio.ByteBuffer;
 import java.util.Collections;
 import java.util.Map;
 import java.util.WeakHashMap;
@@ -336,13 +338,43 @@ final class SystemUiHook {
         if (local == null) return null;
         Bundle bundle = local.fetchLatest();
         if (bundle == null) return null;
+
+        if (bundle.containsKey(BridgeService.KEY_SHM)) {
+            readSpikePayload(bundle);
+            return null; // spike only: verified, not rendered
+        }
+
+        byte[] data = bundle.getByteArray(BridgeService.KEY_DATA);
+        String expectedHash = bundle.getString(BridgeService.KEY_SHA256);
+        if (expectedHash != null && data != null
+                && !PayloadHash.sha256Hex(data).equals(expectedHash)) {
+            throw new SecurityException("payload hash mismatch");
+        }
         PayloadEnvelope env = PayloadEnvelope.create(
                 bundle.getLong(BridgeService.KEY_GENERATION),
                 bundle.getString(BridgeService.KEY_TRACK_KEY),
                 bundle.getString(BridgeService.KEY_FORMAT),
-                bundle.getByteArray(BridgeService.KEY_DATA));
+                data);
         boolean shadeEnabled = bundle.getBoolean(BridgeService.KEY_SHADE_ENABLED, false);
         return new FetchResult(env, shadeEnabled);
+    }
+
+    private static void readSpikePayload(Bundle bundle) throws Exception {
+        SharedMemory shm = bundle.getParcelable(
+                BridgeService.KEY_SHM, SharedMemory.class);
+        if (shm == null) throw new SecurityException("missing shared memory");
+        try {
+            ByteBuffer buffer = shm.mapReadOnly();
+            byte[] data = new byte[buffer.remaining()];
+            buffer.get(data);
+            SharedMemory.unmap(buffer);
+            String expected = bundle.getString(BridgeService.KEY_SHA256);
+            boolean ok = PayloadHash.sha256Hex(data).equals(expected);
+            Diag.log("shm spike bytes=" + data.length + " hashMatch=" + ok);
+            if (!ok) throw new SecurityException("shm payload hash mismatch");
+        } finally {
+            shm.close();
+        }
     }
 
     private static GifDrawable syntheticFor(Context hostContext)

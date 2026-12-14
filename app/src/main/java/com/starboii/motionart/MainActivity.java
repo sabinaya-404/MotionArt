@@ -73,6 +73,17 @@ public class MainActivity extends Activity {
                     ? "Notification shade animation on."
                     : "Notification shade animation off (static artwork). Lock screen always animates.");
         });
+        Button sendLarge = findViewById(R.id.sendLargeButton);
+        sendLarge.setOnClickListener(v -> {
+            byte[] big = new byte[2 * 1024 * 1024];
+            for (int i = 0; i < big.length; i++) {
+                big[i] = (byte) (i % 251);
+            }
+            long generation = generationCounter.next();
+            BridgeService.setSpikePayload(big, generation);
+            status.setText("Large spike payload gen=" + generation + " (" + big.length
+                    + " bytes) queued. Now lock the phone and play music.");
+        });
         Button send = findViewById(R.id.sendButton);
         send.setOnClickListener(v -> {
             try {
