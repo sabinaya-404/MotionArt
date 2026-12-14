@@ -32,11 +32,21 @@ public class MainActivity extends Activity {
                 "enabled_notification_listeners");
         boolean granted = ListenerGrantCheck.isGranted(enabled, getPackageName());
         boolean connected = PlaybackListenerService.isConnected();
-        listenerStatus.setText(!granted
+        String statusText = !granted
                 ? "Notification access: not granted. Playback detection is off."
                 : connected
                     ? "Notification access: granted (listener connected)."
-                    : "Notification access: granted (listener reconnecting).");
+                    : "Notification access: granted (listener reconnecting).";
+        if (granted) {
+            TrackIdentity identity = PlaybackListenerService.currentIdentity();
+            if (identity != null) {
+                statusText += "\nNow: " + identity.title + " - " + identity.artist
+                        + (PlaybackListenerService.isCurrentPlaying() ? " (playing)" : " (paused)");
+            } else {
+                statusText += "\nNo active track detected.";
+            }
+        }
+        listenerStatus.setText(statusText);
     }
 
     @Override
