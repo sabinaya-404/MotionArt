@@ -27,6 +27,17 @@ public class BridgeService extends Service {
                 return null;
             }
             PayloadEnvelope env = LatestArtwork.get();
+            if (env == null) {
+                // Companion process restarted: fall back to the encrypted
+                // cache on disk and repopulate memory from it.
+                try {
+                    env = new ArtworkCache(BridgeService.this).getLatest();
+                } catch (Throwable t) {
+                    Log.w("MotionArt", "cache fetch failed: " + t);
+                    return null;
+                }
+                if (env != null) LatestArtwork.put(env);
+            }
             if (env == null) return null;
             Bundle bundle = new Bundle();
             bundle.putLong(KEY_GENERATION, env.generation);

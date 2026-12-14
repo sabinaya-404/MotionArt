@@ -14,10 +14,13 @@ public class MainActivity extends Activity {
     private static final String PREFS = "bridge_proof";
     private static final String KEY_GENERATION = "generation";
 
+    private ArtworkCache cache;
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_main);
+        cache = new ArtworkCache(this);
 
         TextView status = findViewById(R.id.statusText);
         Button send = findViewById(R.id.sendButton);
@@ -34,10 +37,17 @@ public class MainActivity extends Activity {
                 PayloadEnvelope env = PayloadEnvelope.create(
                         generation, "synthetic-test-track", PayloadEnvelope.FORMAT_GIF, bytes);
                 boolean stored = LatestArtwork.put(env);
+                String cacheNote = "";
+                try {
+                    cache.put(env);
+                    cacheNote = " Cached encrypted.";
+                } catch (Throwable cacheError) {
+                    cacheNote = " Cache write failed: " + cacheError.getMessage();
+                }
                 status.setText(stored
                         ? "Sent generation " + generation + " (" + bytes.length
-                          + " bytes). Now lock the phone and play music."
-                        : "Rejected: generation " + generation + " was not newer.");
+                          + " bytes)." + cacheNote + " Now lock the phone and play music."
+                        : "Rejected: generation " + generation + " was not newer." + cacheNote);
             } catch (Throwable t) {
                 status.setText("Failed: " + t.getClass().getSimpleName() + ": " + t.getMessage());
             }
