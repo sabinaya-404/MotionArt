@@ -29,7 +29,21 @@ final class ArtworkCache {
     private final ArtworkCipher cipher = new KeystoreCipher();
     private final CacheIndex index;
 
-    ArtworkCache(Context context) {
+    private static volatile ArtworkCache instance;
+
+    /** Single shared instance per process, so the in-memory index stays coherent. */
+    static ArtworkCache getInstance(Context context) {
+        ArtworkCache local = instance;
+        if (local != null) return local;
+        synchronized (ArtworkCache.class) {
+            if (instance == null) {
+                instance = new ArtworkCache(context.getApplicationContext());
+            }
+            return instance;
+        }
+    }
+
+    private ArtworkCache(Context context) {
         dir = new File(context.getNoBackupFilesDir(), DIR_NAME);
         //noinspection ResultOfMethodCallIgnored
         dir.mkdirs();

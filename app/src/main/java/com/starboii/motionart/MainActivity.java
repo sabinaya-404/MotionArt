@@ -54,7 +54,7 @@ public class MainActivity extends Activity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_main);
-        cache = new ArtworkCache(this);
+        cache = ArtworkCache.getInstance(this);
         SharedPreferences generationPrefs = getSharedPreferences(PREFS, MODE_PRIVATE);
         generationCounter = new GenerationCounter(
                 new PrefsGenerationStore(generationPrefs, KEY_GENERATION));

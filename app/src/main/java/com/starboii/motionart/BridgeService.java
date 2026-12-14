@@ -62,7 +62,7 @@ public class BridgeService extends Service {
                 // Companion process restarted: fall back to the encrypted
                 // cache on disk and repopulate memory from it.
                 try {
-                    env = new ArtworkCache(BridgeService.this).getLatest();
+                    env = ArtworkCache.getInstance(BridgeService.this).getLatest();
                 } catch (Throwable t) {
                     Log.w("MotionArt", "cache fetch failed: " + t);
                     return null;
