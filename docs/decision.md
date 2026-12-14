@@ -105,6 +105,14 @@ Milestone 6 is verified on device. With notification access granted, the listene
 Two operational findings:
 
 - HyperOS autostart policy blocks re-binding the notification listener after force-stop (`AutoStartManagerService: Reject service`). The companion setup flow therefore needs two grants: notification access *and* MIUI autostart. Without autostart, detection silently never reconnects.
+
+## 2026-12-14: shared-memory transport proven and integrated (M7)
+
+The feasibility study concluded NOT PROVEN but feasible with changes, with one open question: does HyperOS 1 SELinux permit memfd transfer from our app to SystemUI? A spike answered it directly. The companion wrote 2 MB of deterministic bytes into a `SharedMemory`, protected it read-only, and handed it over the existing Binder bridge; the hook read it back and verified SHA-256. Log: `shm spike bytes=2097152 hashMatch=true`. No denial, no corruption.
+
+Integrated transport now: payloads up to 900 KB travel inline in the Binder bundle (with SHA-256 verified receiver-side); larger payloads travel as a read-only `SharedMemory` parcelable plus metadata, sender closes its copy after the transaction marshals (post-transact cleanup in the stub), receiver copies out, unmaps, and closes. Envelope sanity cap raised to 16 MB; decoded dimension/frame caps guard the renderer. Verified on device with a generated 3.28 MB noise GIF sent through the normal envelope/cache path: lockscreen applied it as a fresh IPC generation with no Binder size failure and no bundled fallback after the async upgrade.
+
+Lesson: the spike-first order paid off again. The unknown was one log line wide, and we got it before building the integration on sand.
 - Surface policy cannot rely on artwork binds alone. Lock/unlock transitions happen without a fresh bind, so the hook also re-evaluates on `attachPlayer` and on keyguard lock-state changes (`addKeyguardLockedStateListener`). Verified flow: lockscreen animates, unlocking restores stock in the shade, relocking animates again. The shade toggle (opt-in animation in the shade) is implemented; its on-device toggle-on check is still pending.
 
 ## Direction note: whole-lockscreen presentation is the goal eventually
