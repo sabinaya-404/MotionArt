@@ -52,7 +52,7 @@ final class PayloadEnvelope {
         return new PayloadEnvelope(generation, trackKey, format, Arrays.copyOf(data, data.length));
     }
 
-    void requireGifHeader(byte[] data) {
+    private static void requireGifHeader(byte[] data) {
         byte[] header = "GIF8".getBytes(StandardCharsets.US_ASCII);
         if (data.length < header.length) {
             throw new IllegalArgumentException("data too short for GIF header");
