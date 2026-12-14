@@ -1,0 +1,79 @@
+package com.starboii.motionart;
+
+import java.text.Normalizer;
+import java.util.Locale;
+
+/**
+ * A playing track reduced to a stable identity for cache keying and
+ * artwork matching. Pure logic over MediaSession metadata strings.
+ *
+ * The key is normalized title + primary artist only. Album arrives late
+ * or not at all on some players, so it is kept as metadata, not identity.
+ */
+final class TrackIdentity {
+
+    final String trackKey;
+    final String title;
+    final String artist;
+    final String album;
+    final long durationMs;
+
+    private TrackIdentity(String trackKey, String title, String artist,
+                          String album, long durationMs) {
+        this.trackKey = trackKey;
+        this.title = title;
+        this.artist = artist;
+        this.album = album;
+        this.durationMs = durationMs;
+    }
+
+    /** Returns null when title or artist is blank after normalization. */
+    static TrackIdentity from(String rawTitle, String rawArtist, String rawAlbum, long durationMs) {
+        String title = cleanedTitle(rawTitle);
+        String artist = primaryArtist(rawArtist);
+        if (title.isBlank() || artist.isBlank()) return null;
+        String key = normalize(title) + "|" + normalize(artist);
+        String album = rawAlbum == null ? "" : rawAlbum.trim();
+        return new TrackIdentity(key, title, artist, album, durationMs);
+    }
+
+    /** Strips packaging noise players add to titles (suffixes, brackets, pipes). */
+    static String cleanedTitle(String raw) {
+        if (raw == null) return "";
+        String cleaned = NOISE.matcher(raw).replaceAll(" ");
+        int pipe = cleaned.indexOf(" | ");
+        if (pipe >= 0) cleaned = cleaned.substring(0, pipe);
+        cleaned = cleaned.replaceAll("\\s+", " ").trim();
+        return cleaned.isBlank() ? raw.trim() : cleaned;
+    }
+
+    /** First credited artist only; feat./collaborator suffixes are dropped. */
+    static String primaryArtist(String raw) {
+        if (raw == null) return "";
+        String[] parts = ARTIST_SEPARATORS.split(raw);
+        if (parts.length == 0) return "";
+        return parts[0].replaceAll("\\s+", " ").trim();
+    }
+
+    /** Case, accents, and punctuation folded away for comparison. */
+    static String normalize(String s) {
+        if (s == null) return "";
+        String folded = Normalizer.normalize(s, Normalizer.Form.NFD)
+                .replaceAll("\\p{InCombiningDiacriticalMarks}+", "")
+                .toLowerCase(Locale.ROOT)
+                .replaceAll("[^a-z0-9\\s]", " ")
+                .replaceAll("\\s+", " ")
+                .trim();
+        return folded;
+    }
+
+    private static final java.util.regex.Pattern NOISE = java.util.regex.Pattern.compile(
+            "\\((?:from|official|lyrical|video|audio)[^)]*\\)|\\[[^]]*]|"
+                    + "\\b(?:official (?:video|audio|music video)|lyrical|full song|4k video)\\b",
+            java.util.regex.Pattern.CASE_INSENSITIVE);
+
+    private static final java.util.regex.Pattern ARTIST_SEPARATORS = java.util.regex.Pattern.compile(
+            "\\s*,\\s*|\\s*&\\s*|\\s+×\\s+|\\s+x\\s+|\\bfeat\\.?\\b|\\bft\\.?\\b|\\bfeaturing\\b|\\bwith\\b",
+            java.util.regex.Pattern.CASE_INSENSITIVE);
+}
+
