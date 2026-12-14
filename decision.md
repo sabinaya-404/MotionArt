@@ -1,0 +1,54 @@
+# MotionArt decisions
+
+Short log of decisions that cost us time or changed direction. Written plainly so future-me does not repeat the same experiments.
+
+## 2026-12-14: stop fighting the platform GIF decoder, use android-gif-drawable
+
+### What we tried
+
+Milestone 3 needed one thing: decode a tiny synthetic animated GIF inside SystemUI and put it on the `album_art` ImageView. The obvious platform route is `ImageDecoder.decodeDrawable(...)`, which hands back an `AnimatedImageDrawable`. That is the route SystemUI itself uses for animated notification images, so it looked safe.
+
+It failed three times, with three independently produced GIF files:
+
+1. Hand-rolled encoder, 256-colour palette, fixed 9-bit codes. Rejected on device.
+2. Hand-rolled encoder, 4-colour palette, clear-code-per-pixel. Rejected on device.
+3. Java ImageIO encoder (the JDK's own GIF writer). Rejected on device.
+
+Every attempt produced the same guarded failure in the module log, for example:
+
+```
+MotionArt: hook=artwork-swap runtime failure target=callback setArtwork, after: apply synthetic artwork exception=DecodeException: Failed to create image decoder with message 'unimplemented'Input contained an error.
+```
+
+Timestamps on the target device (Redmi Note 11 4G, HyperOS 1, API 33): 08:36:15 and 08:39:13, 2026-12-14. A small spec-following GIF decoder on the PC read all three files back perfectly (correct frame count and pixels), so the files were not obviously broken. Three different encoders landing on the identical Skia error points at the platform decode path in this process/context rather than at the assets. We did not pin down the exact Skia-side cause, and after three rounds it stopped being worth it.
+
+The safety design did its job throughout: the failure stayed inside our hook, stock artwork remained on screen, controls kept working, and SystemUI never crashed.
+
+### Decision
+
+Use `pl.droidsonroids.gif:android-gif-drawable` version 1.2.33 (MIT licence, Maven Central) for animated GIF decoding instead of `ImageDecoder`.
+
+Why this one:
+
+- `GifDrawable(byte[])` decodes synchronously, which fits a hook callback. No async loading pipeline to wire into SystemUI.
+- It brings its own native GIF decoder, so it does not depend on the platform path that just failed us three times.
+- It is a plain `Drawable`, so it drops into the existing `album_art` ImageView with no view-hierarchy changes.
+- It is small, old, and boring. Boring is good inside SystemUI.
+
+### Known trade-offs
+
+- GIF only. This library does not decode animated WebP. If a later artwork source is WebP-only, that is a new decision, not a silent extension of this one.
+- Native code inside the SystemUI process. One more moving part in a process we really do not want to destabilise. The guarded-hook discipline (decode failure leaves stock artwork alone) is what makes this acceptable.
+- One more dependency to track. Licence is MIT, which fits MotionArt's Apache-2.0 intent.
+
+Revisit if: the platform path is ever diagnosed (for example a specific `ImageDecoder` source type turns out to be required), or a future format (animated WebP, video) forces a broader rendering decision anyway.
+
+### Device test workflow (updated from experience)
+
+The cycle that works for on-device hook tests:
+
+1. Build, then `adb install -r` over the previous debug APK. Over-install keeps the LSPosed enablement and scope, so no manager round-trip per build. Uninstall only when the package identity changes.
+2. Force-stop and relaunch the test player, YouTube Music Morphe (`app.morphe.android.apps.youtube.music`, activity `.morphe_original_1`). A stale session can otherwise stop the media panel rebinding.
+3. Restart SystemUI with `adb shell am crash com.android.systemui`.
+4. Capture logs continuously to a file (`adb logcat` redirected). The device log buffer rotates fast; one-shot dumps after a manual trigger lose exactly the lines we need.
+5. Trigger on device: play a track, lock the phone, watch the album square. Then read the capture file.
