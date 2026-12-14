@@ -26,6 +26,12 @@ final class KeystoreCipher implements ArtworkCipher {
         cipher.init(Cipher.ENCRYPT_MODE, secretKey());
         if (aad != null && aad.length > 0) cipher.updateAAD(aad);
         byte[] iv = cipher.getIV();
+        if (iv == null || iv.length != IV_BYTES) {
+            // decrypt() assumes the standard 12-byte GCM nonce; fail loudly
+            // here rather than write entries nothing can read back.
+            throw new GeneralSecurityException(
+                    "unexpected GCM IV length: " + (iv == null ? -1 : iv.length));
+        }
         byte[] ciphertext = cipher.doFinal(plaintext);
         byte[] out = new byte[iv.length + ciphertext.length];
         System.arraycopy(iv, 0, out, 0, iv.length);
@@ -49,24 +55,33 @@ final class KeystoreCipher implements ArtworkCipher {
     }
 
     private SecretKey secretKey() throws GeneralSecurityException {
+        SecretKey existing = loadExisting();
+        if (existing != null) return existing;
+        synchronized (KeystoreCipher.class) {
+            // Another thread may have created the key while we waited.
+            existing = loadExisting();
+            if (existing != null) return existing;
+            KeyGenerator generator = KeyGenerator.getInstance(
+                    KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore");
+            generator.init(new KeyGenParameterSpec.Builder(ALIAS,
+                    KeyProperties.PURPOSE_ENCRYPT | KeyProperties.PURPOSE_DECRYPT)
+                    .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+                    .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+                    .setKeySize(256)
+                    .build());
+            return generator.generateKey();
+        }
+    }
+
+    private SecretKey loadExisting() throws GeneralSecurityException {
         try {
             KeyStore keyStore = KeyStore.getInstance("AndroidKeyStore");
             keyStore.load(null);
-            SecretKey existing = (SecretKey) keyStore.getKey(ALIAS, null);
-            if (existing != null) return existing;
+            return (SecretKey) keyStore.getKey(ALIAS, null);
         } catch (GeneralSecurityException e) {
             throw e;
         } catch (Exception e) {
             throw new GeneralSecurityException("keystore load failed", e);
         }
-        KeyGenerator generator = KeyGenerator.getInstance(
-                KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore");
-        generator.init(new KeyGenParameterSpec.Builder(ALIAS,
-                KeyProperties.PURPOSE_ENCRYPT | KeyProperties.PURPOSE_DECRYPT)
-                .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
-                .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
-                .setKeySize(256)
-                .build());
-        return generator.generateKey();
     }
 }
