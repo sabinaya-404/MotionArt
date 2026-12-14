@@ -38,5 +38,8 @@ android {
 
 dependencies {
     compileOnly("io.github.libxposed:api:102.0.0")
+    // Animated GIF decoding; see decision.md (2026-12-14) for why this
+    // replaces the platform ImageDecoder path on the target device.
+    implementation("pl.droidsonroids.gif:android-gif-drawable:1.2.33")
     testImplementation("junit:junit:4.13.2")
 }

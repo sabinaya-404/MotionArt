@@ -1,13 +1,13 @@
 package com.starboii.motionart;
 
-import android.graphics.ImageDecoder;
-import android.graphics.drawable.AnimatedImageDrawable;
+import android.graphics.drawable.Animatable;
 import android.graphics.drawable.Drawable;
 import android.widget.ImageView;
 
 import java.io.InputStream;
 import java.lang.reflect.Method;
-import java.nio.ByteBuffer;
+
+import pl.droidsonroids.gif.GifDrawable;
 
 import io.github.libxposed.api.XposedInterface;
 
@@ -27,7 +27,7 @@ final class SystemUiHook {
     static final String MEDIA_HOLDER = "com.android.systemui.media.MediaViewHolder";
 
     private static volatile Method albumViewGetter;
-    private static volatile AnimatedImageDrawable synthetic;
+    private static volatile GifDrawable synthetic;
 
     private SystemUiHook() {
     }
@@ -75,32 +75,29 @@ final class SystemUiHook {
         if (!(viewObj instanceof ImageView)) return;
         ImageView albumView = (ImageView) viewObj;
 
-        AnimatedImageDrawable anim = syntheticFor(albumView.getContext());
+        GifDrawable anim = syntheticFor(albumView.getContext());
         if (anim == null) return;
 
         if (needsSwap(albumView.getDrawable(), anim)) {
             albumView.setImageDrawable(anim);
             Diag.log("synthetic artwork applied");
         }
-        anim.start();
+        if (anim instanceof Animatable) {
+            ((Animatable) anim).start();
+        }
     }
 
-    private static AnimatedImageDrawable syntheticFor(android.content.Context context)
+    private static GifDrawable syntheticFor(android.content.Context context)
             throws Exception {
-        AnimatedImageDrawable local = synthetic;
+        GifDrawable local = synthetic;
         if (local != null) return local;
         synchronized (SystemUiHook.class) {
             if (synthetic == null) {
                 try (InputStream in = context.getResources()
                         .openRawResource(R.raw.synthetic_animation)) {
-                    byte[] bytes = in.readAllBytes();
-                    Drawable d = ImageDecoder.decodeDrawable(
-                            ImageDecoder.createSource(ByteBuffer.wrap(bytes)));
-                    if (d instanceof AnimatedImageDrawable) {
-                        AnimatedImageDrawable anim = (AnimatedImageDrawable) d;
-                        anim.setRepeatCount(AnimatedImageDrawable.REPEAT_INFINITE);
-                        synthetic = anim;
-                    }
+                    // Loops forever: the asset's NETSCAPE loop count is 0
+                    // (infinite) and GifDrawable repeats by default.
+                    synthetic = new GifDrawable(in.readAllBytes());
                 }
             }
             return synthetic;
