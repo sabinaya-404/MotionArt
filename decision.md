@@ -65,6 +65,14 @@ Honest summary for future-me: the platform `ImageDecoder` path was never actuall
 
 Lesson worth keeping: inside another app's process, never resolve your own resource IDs through the host's context. Package context first, host context for views only.
 
+## 2026-12-14: Binder pull IPC proven on device
+
+Milestone 4 is done and verified on the target device. The companion `BridgeService` (AIDL, `fetchLatest()` returning a Bundle) serves the newest validated payload; the SystemUI hook binds lazily on first artwork bind and pulls on each bind, applying only newer generations. Log evidence during testing: `bridge connected`, then repeated `artwork applied from ipc gen=3` and `gen=4` as the test button was tapped again. First bind after install used the bundled synthetic fallback, as designed, until the bridge connected.
+
+Decisions taken for this milestone, by owner approval: Binder byte[] proof first (SharedMemory deferred until payload sizes demand it), single-APK test build (formal packaging decision still open), manual send button in a minimal companion activity (auto-send comes with playback detection later).
+
+One workflow quirk worth remembering: after an update that adds components, the first SystemUI restart did not inject the updated module; a second restart did. When a hook install line is missing after an update, restart SystemUI once more before debugging the module.
+
 ## Direction note: whole-lockscreen presentation is the goal eventually
 
 The small native album square was a proving ground, not the destination. The plan stays: animated artwork across the whole lockscreen as the immersive presentation mode, after the native-mode pipeline (detection, IPC, cache, providers) is proven. That remains deferred in v1 terms (charter §7.2, SRS FR-042), so no immersive work starts until its milestone. Recording it here so the intent is not lost between sessions.
