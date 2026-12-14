@@ -15,4 +15,9 @@ final class SurfacePolicy {
     static boolean shouldApply(boolean deviceLocked, boolean shadeEnabled) {
         return deviceLocked || shadeEnabled;
     }
+
+    /** True when the view currently shows one of our animated drawables. */
+    static boolean isAppliedDrawable(Object current, Object first, Object second) {
+        return current != null && (current == first || current == second);
+    }
 }
