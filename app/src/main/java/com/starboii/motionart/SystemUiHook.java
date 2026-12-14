@@ -1,7 +1,8 @@
 package com.starboii.motionart;
 
+import android.content.Context;
+import android.content.res.Resources;
 import android.graphics.drawable.Animatable;
-import android.graphics.drawable.Drawable;
 import android.widget.ImageView;
 
 import java.io.InputStream;
@@ -87,14 +88,18 @@ final class SystemUiHook {
         }
     }
 
-    private static GifDrawable syntheticFor(android.content.Context context)
+    private static GifDrawable syntheticFor(Context hostContext)
             throws Exception {
         GifDrawable local = synthetic;
         if (local != null) return local;
         synchronized (SystemUiHook.class) {
             if (synthetic == null) {
-                try (InputStream in = context.getResources()
-                        .openRawResource(R.raw.synthetic_animation)) {
+                // hostContext is SystemUI's context; our resource IDs only
+                // resolve through our own package context.
+                Context moduleContext = hostContext.createPackageContext(
+                        "com.starboii.motionart", Context.CONTEXT_IGNORE_SECURITY);
+                Resources res = moduleContext.getResources();
+                try (InputStream in = res.openRawResource(R.raw.synthetic_animation)) {
                     // Loops forever: the asset's NETSCAPE loop count is 0
                     // (infinite) and GifDrawable repeats by default.
                     synthetic = new GifDrawable(in.readAllBytes());
