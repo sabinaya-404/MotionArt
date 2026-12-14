@@ -98,6 +98,15 @@ A full read-only audit at Milestone 5 produced a ranked fix list. Applied in sma
 
 Deliberately not changed: the bridge keeps its UID package check instead of a signature permission, because SystemUI is platform-signed and could never hold our signature permission. The check is the mechanism. User-visible hook-health reporting is still log-only; a companion diagnostics surface belongs with playback detection (Milestone 6).
 
+## 2026-12-14: playback detection live, surface transitions solved
+
+Milestone 6 is verified on device. With notification access granted, the listener observed YouTube Music Morphe sessions generically (no package hardcoding): track metadata became `TrackIdentity` keys, playback state transitions showed up in logs, and detected tracks published through the bridge with no manual Send tap. Cache miss published the synthetic payload under the real track key; a later republish of the same track came from cache (`fromCache=true`).
+
+Two operational findings:
+
+- HyperOS autostart policy blocks re-binding the notification listener after force-stop (`AutoStartManagerService: Reject service`). The companion setup flow therefore needs two grants: notification access *and* MIUI autostart. Without autostart, detection silently never reconnects.
+- Surface policy cannot rely on artwork binds alone. Lock/unlock transitions happen without a fresh bind, so the hook also re-evaluates on `attachPlayer` and on keyguard lock-state changes (`addKeyguardLockedStateListener`). Verified flow: lockscreen animates, unlocking restores stock in the shade, relocking animates again. The shade toggle (opt-in animation in the shade) is implemented; its on-device toggle-on check is still pending.
+
 ## Direction note: whole-lockscreen presentation is the goal eventually
 
 The small native album square was a proving ground, not the destination. The plan stays: animated artwork across the whole lockscreen as the immersive presentation mode, after the native-mode pipeline (detection, IPC, cache, providers) is proven. That remains deferred in v1 terms (charter §7.2, SRS FR-042), so no immersive work starts until its milestone. Recording it here so the intent is not lost between sessions.
