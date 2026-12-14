@@ -1,8 +1,10 @@
 package com.starboii.motionart;
 
 import android.app.Activity;
+import android.content.Intent;
 import android.content.SharedPreferences;
 import android.os.Bundle;
+import android.provider.Settings;
 import android.widget.Button;
 import android.widget.Switch;
 import android.widget.TextView;
@@ -16,6 +18,26 @@ public class MainActivity extends Activity {
     private static final String KEY_GENERATION = "generation";
 
     private ArtworkCache cache;
+    private TextView listenerStatus;
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        refreshListenerStatus();
+    }
+
+    private void refreshListenerStatus() {
+        if (listenerStatus == null) return;
+        String enabled = Settings.Secure.getString(getContentResolver(),
+                "enabled_notification_listeners");
+        boolean granted = ListenerGrantCheck.isGranted(enabled, getPackageName());
+        boolean connected = PlaybackListenerService.isConnected();
+        listenerStatus.setText(!granted
+                ? "Notification access: not granted. Playback detection is off."
+                : connected
+                    ? "Notification access: granted (listener connected)."
+                    : "Notification access: granted (listener reconnecting).");
+    }
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -24,6 +46,10 @@ public class MainActivity extends Activity {
         cache = new ArtworkCache(this);
 
         TextView status = findViewById(R.id.statusText);
+        listenerStatus = findViewById(R.id.listenerStatusText);
+        Button grant = findViewById(R.id.grantButton);
+        grant.setOnClickListener(v -> startActivity(
+                new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)));
         Switch shadeSwitch = findViewById(R.id.shadeSwitch);
         SharedPreferences shadePrefs = getSharedPreferences(PREFS, MODE_PRIVATE);
         shadeSwitch.setChecked(shadePrefs.getBoolean("shade_enabled", false));
