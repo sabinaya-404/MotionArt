@@ -26,4 +26,10 @@ final class FailureGuard {
         int failures = FAILURES.computeIfAbsent(hook, k -> new AtomicInteger()).incrementAndGet();
         return failures >= MAX_RUNTIME_FAILURES_PER_HOOK && DISABLED.add(hook);
     }
+
+    /** Test-only: clears all failure counts and disabled hooks between tests. */
+    static void resetForTest() {
+        FAILURES.clear();
+        DISABLED.clear();
+    }
 }
