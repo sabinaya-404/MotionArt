@@ -75,9 +75,15 @@ final class ArtworkCache {
             persistIndex();
             return env;
         } catch (Exception e) {
-            Log.w(TAG, "cache entry unreadable, deleting: " + fileName + " (" + e + ")");
-            deleteEntry(fileName);
-            persistIndex();
+            if (isAuthenticationFailure(e)) {
+                Log.w(TAG, "cache entry failed authentication, deleting: " + fileName, e);
+                deleteEntry(fileName);
+                persistIndex();
+            } else {
+                // Transient failure (e.g. keystore unavailable): keep the
+                // entry so a later read can still succeed.
+                Log.w(TAG, "cache entry temporarily unreadable, keeping: " + fileName, e);
+            }
             return null;
         }
     }
@@ -105,6 +111,16 @@ final class ArtworkCache {
         index.remove(fileName);
     }
 
+    private static boolean isAuthenticationFailure(Throwable t) {
+        for (Throwable c = t; c != null; c = c.getCause()) {
+            if (c instanceof javax.crypto.AEADBadTagException
+                    || c instanceof javax.crypto.BadPaddingException) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     private CacheIndex loadIndex() {
         File indexFile = new File(dir, INDEX_NAME);
         try {
@@ -113,7 +129,7 @@ final class ArtworkCache {
                     StandardCharsets.UTF_8);
             return CacheIndex.deserialize(data, MAX_TOTAL_BYTES, TTL_MS);
         } catch (Exception e) {
-            Log.w(TAG, "cache index unreadable, starting empty: " + e);
+            Log.w(TAG, "cache index unreadable, starting empty", e);
             return new CacheIndex(MAX_TOTAL_BYTES, TTL_MS);
         }
     }
