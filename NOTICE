@@ -1,0 +1,23 @@
+MotionArt
+Copyright 2026 Sabinaya Khadka
+
+This product includes software developed by Sabinaya Khadka.
+
+Some structural patterns in this project (reflection helpers, per-hook
+failure guard, diagnostics) are adapted from PixelMM by the same author
+(https://github.com/sabinaya-404/pixelmm-lsposed), also licensed under
+the Apache License, Version 2.0.
+
+This product includes third-party software:
+
+- libxposed API (io.github.libxposed:api), Apache License, Version 2.0.
+  Used as a compile-only dependency.
+- android-gif-drawable (pl.droidsonroids.gif:android-gif-drawable),
+  MIT Licence. See the dependency itself for the full licence text.
+
+No source code from the following projects is included in this project.
+They were studied for behaviour and ideas only: BitChord (GPL-3.0),
+HyperMusicCover Enhanced (AGPL-3.0), and HyperCanvas (AGPL-3.0).
+
+The synthetic animated GIF under app/src/main/res/raw/ was generated
+locally for testing.
