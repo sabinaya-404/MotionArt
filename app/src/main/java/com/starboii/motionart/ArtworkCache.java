@@ -1,0 +1,136 @@
+package com.starboii.motionart;
+
+import android.content.Context;
+import android.util.Log;
+
+import java.io.File;
+import java.io.FileOutputStream;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.util.List;
+
+/**
+ * Encrypted on-disk artwork cache in app-private, no-backup storage.
+ *
+ * Writes go through a temp file plus rename. Reads decrypt and
+ * re-validate; any corruption removes the entry and reports a miss.
+ * Limits here are starting defaults for the proof phase, not user settings.
+ */
+final class ArtworkCache {
+
+    private static final String TAG = "MotionArtCache";
+    private static final String DIR_NAME = "artwork-cache";
+    private static final String INDEX_NAME = "index.txt";
+
+    static final long MAX_TOTAL_BYTES = 64L * 1024 * 1024;
+    static final long TTL_MS = 30L * 24 * 60 * 60 * 1000;
+
+    private final File dir;
+    private final ArtworkCipher cipher = new KeystoreCipher();
+    private final CacheIndex index;
+
+    ArtworkCache(Context context) {
+        dir = new File(context.getNoBackupFilesDir(), DIR_NAME);
+        //noinspection ResultOfMethodCallIgnored
+        dir.mkdirs();
+        index = loadIndex();
+    }
+
+    synchronized PayloadEnvelope put(PayloadEnvelope env) throws Exception {
+        String fileName = CacheEntryCodec.fileNameFor(env.trackKey);
+        byte[] encoded = CacheEntryCodec.encode(env, cipher);
+        File temp = new File(dir, fileName + ".tmp");
+        File target = new File(dir, fileName);
+        try (FileOutputStream out = new FileOutputStream(temp)) {
+            out.write(encoded);
+            out.flush();
+        }
+        if (!temp.renameTo(target)) {
+            //noinspection ResultOfMethodCallIgnored
+            temp.delete();
+            throw new java.io.IOException("cache rename failed for " + fileName);
+        }
+        long now = System.currentTimeMillis();
+        index.put(new CacheIndex.Entry(fileName, env.trackKey, encoded.length, now, now));
+        maintain(now);
+        persistIndex();
+        return env;
+    }
+
+    synchronized PayloadEnvelope get(String trackKey) {
+        String fileName = CacheEntryCodec.fileNameFor(trackKey);
+        CacheIndex.Entry entry = index.get(fileName);
+        if (entry == null) return null;
+
+        long now = System.currentTimeMillis();
+        if (now - entry.storedAtMs > TTL_MS) {
+            deleteEntry(fileName);
+            persistIndex();
+            return null;
+        }
+        try {
+            byte[] encoded = Files.readAllBytes(new File(dir, fileName).toPath());
+            PayloadEnvelope env = CacheEntryCodec.decode(encoded, cipher);
+            index.touch(fileName, now);
+            persistIndex();
+            return env;
+        } catch (Exception e) {
+            Log.w(TAG, "cache entry unreadable, deleting: " + fileName + " (" + e + ")");
+            deleteEntry(fileName);
+            persistIndex();
+            return null;
+        }
+    }
+
+    synchronized PayloadEnvelope getLatest() {
+        CacheIndex.Entry newest = index.newest();
+        if (newest == null) return null;
+        return get(newest.trackKey);
+    }
+
+    private void maintain(long now) {
+        deleteAll(index.planExpiry(now));
+        deleteAll(index.planEviction());
+    }
+
+    private void deleteAll(List<String> fileNames) {
+        for (String fileName : fileNames) {
+            deleteEntry(fileName);
+        }
+    }
+
+    private void deleteEntry(String fileName) {
+        //noinspection ResultOfMethodCallIgnored
+        new File(dir, fileName).delete();
+        index.remove(fileName);
+    }
+
+    private CacheIndex loadIndex() {
+        File indexFile = new File(dir, INDEX_NAME);
+        try {
+            if (!indexFile.isFile()) return new CacheIndex(MAX_TOTAL_BYTES, TTL_MS);
+            String data = new String(Files.readAllBytes(indexFile.toPath()),
+                    StandardCharsets.UTF_8);
+            return CacheIndex.deserialize(data, MAX_TOTAL_BYTES, TTL_MS);
+        } catch (Exception e) {
+            Log.w(TAG, "cache index unreadable, starting empty: " + e);
+            return new CacheIndex(MAX_TOTAL_BYTES, TTL_MS);
+        }
+    }
+
+    private void persistIndex() {
+        File temp = new File(dir, INDEX_NAME + ".tmp");
+        File target = new File(dir, INDEX_NAME);
+        try (FileOutputStream out = new FileOutputStream(temp)) {
+            out.write(index.serialize().getBytes(StandardCharsets.UTF_8));
+            out.flush();
+        } catch (Exception e) {
+            Log.w(TAG, "cache index persist failed: " + e);
+            return;
+        }
+        if (!target.exists() || target.delete()) {
+            //noinspection ResultOfMethodCallIgnored
+            temp.renameTo(target);
+        }
+    }
+}
