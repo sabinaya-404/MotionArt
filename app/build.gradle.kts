@@ -39,7 +39,7 @@ android {
 
 dependencies {
     compileOnly("io.github.libxposed:api:102.0.0")
-    // Animated GIF decoding; see decision.md for the history behind this choice.
+    // Animated GIF decoding; see docs/decision.md for the history behind this choice.
     implementation("pl.droidsonroids.gif:android-gif-drawable:1.2.33")
     testImplementation("junit:junit:4.13.2")
 }
