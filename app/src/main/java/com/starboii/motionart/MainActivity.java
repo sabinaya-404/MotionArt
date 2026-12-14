@@ -19,6 +19,7 @@ public class MainActivity extends Activity {
 
     private ArtworkCache cache;
     private TextView listenerStatus;
+    private GenerationCounter generationCounter;
 
     @Override
     protected void onResume() {
@@ -54,6 +55,20 @@ public class MainActivity extends Activity {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_main);
         cache = new ArtworkCache(this);
+        SharedPreferences generationPrefs = getSharedPreferences(PREFS, MODE_PRIVATE);
+        generationCounter = new GenerationCounter(new GenerationCounter.Store() {
+            @Override
+            public long get() {
+                return generationPrefs.getLong(KEY_GENERATION, 0);
+            }
+
+            @Override
+            public void put(long value) {
+                // Synchronous write: apply() can lose the increment if the
+                // process dies right after the tap, reusing a generation.
+                generationPrefs.edit().putLong(KEY_GENERATION, value).commit();
+            }
+        });
 
         TextView status = findViewById(R.id.statusText);
         listenerStatus = findViewById(R.id.listenerStatusText);
@@ -72,11 +87,7 @@ public class MainActivity extends Activity {
         Button send = findViewById(R.id.sendButton);
         send.setOnClickListener(v -> {
             try {
-                SharedPreferences prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
-                long generation = prefs.getLong(KEY_GENERATION, 0) + 1;
-                // Synchronous write: apply() can lose the increment if the
-                // process dies right after the tap, reusing a generation.
-                prefs.edit().putLong(KEY_GENERATION, generation).commit();
+                long generation = generationCounter.next();
 
                 byte[] bytes;
                 try (InputStream in = getResources().openRawResource(R.raw.synthetic_animation)) {
