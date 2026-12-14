@@ -38,7 +38,9 @@ public class MainActivity extends Activity {
             try {
                 SharedPreferences prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
                 long generation = prefs.getLong(KEY_GENERATION, 0) + 1;
-                prefs.edit().putLong(KEY_GENERATION, generation).apply();
+                // Synchronous write: apply() can lose the increment if the
+                // process dies right after the tap, reusing a generation.
+                prefs.edit().putLong(KEY_GENERATION, generation).commit();
 
                 byte[] bytes;
                 try (InputStream in = getResources().openRawResource(R.raw.synthetic_animation)) {
