@@ -1,24 +1,29 @@
 package com.starboii.motionart;
 
+import android.content.ComponentName;
 import android.content.Context;
+import android.content.Intent;
+import android.content.ServiceConnection;
 import android.content.res.Resources;
 import android.graphics.drawable.Animatable;
+import android.os.Bundle;
+import android.os.IBinder;
 import android.widget.ImageView;
 
 import java.io.InputStream;
 import java.lang.reflect.Method;
 
-import pl.droidsonroids.gif.GifDrawable;
-
 import io.github.libxposed.api.XposedInterface;
+import pl.droidsonroids.gif.GifDrawable;
 
 /**
  * SystemUI artwork integration.
  *
  * Hooks MiuiMediaControlPanel.setArtwork(...) on the verified HyperOS 1 target.
- * After the native method returns, the album-art ImageView receives a synthetic
- * animated drawable for this milestone. Stock artwork is left untouched whenever
- * decoding or lookup fails.
+ * After the native method returns, the album-art ImageView receives animated
+ * artwork: the newest payload pulled from the companion bridge when available,
+ * otherwise the bundled synthetic animation. Stock artwork is left untouched
+ * whenever lookup, IPC, or decoding fails.
  */
 final class SystemUiHook {
 
@@ -26,9 +31,30 @@ final class SystemUiHook {
             "com.android.systemui.statusbar.notification.mediacontrol.MiuiMediaControlPanel";
     static final String MEDIA_DATA = "com.android.systemui.media.MediaData";
     static final String MEDIA_HOLDER = "com.android.systemui.media.MediaViewHolder";
+    static final String BRIDGE_COMPONENT = "com.starboii.motionart/.BridgeService";
 
     private static volatile Method albumViewGetter;
     private static volatile GifDrawable synthetic;
+    private static volatile IMotionArtBridge bridge;
+    private static volatile boolean bindRequested;
+    private static volatile GifDrawable ipcDrawable;
+    private static volatile long ipcGeneration = -1;
+
+    private static final GenerationGuard fetchGuard = new GenerationGuard();
+
+    private static final ServiceConnection BRIDGE_CONNECTION = new ServiceConnection() {
+        @Override
+        public void onServiceConnected(ComponentName name, IBinder service) {
+            bridge = IMotionArtBridge.Stub.asInterface(service);
+            Diag.log("bridge connected");
+        }
+
+        @Override
+        public void onServiceDisconnected(ComponentName name) {
+            bridge = null;
+            bindRequested = false;
+        }
+    };
 
     private SystemUiHook() {
     }
@@ -50,10 +76,10 @@ final class SystemUiHook {
                 Object result = chain.proceed();
                 if (!FailureGuard.isDisabled("artwork-swap")) {
                     try {
-                        applySynthetic(chain.getArg(1));
+                        applyArtwork(chain.getArg(1));
                     } catch (Throwable t) {
                         Reflect.onRuntimeFailure("artwork-swap",
-                                "callback setArtwork, after: apply synthetic artwork", t);
+                                "callback setArtwork, after: apply artwork", t);
                     }
                 }
                 return result;
@@ -61,7 +87,7 @@ final class SystemUiHook {
 
             Diag.ok("artwork-swap",
                     "target=" + PANEL + "#setArtwork("
-                            + MEDIA_DATA + ", " + MEDIA_HOLDER + ") mode=synthetic-swap");
+                            + MEDIA_DATA + ", " + MEDIA_HOLDER + ") mode=bridge-pull");
             return true;
         } catch (Throwable t) {
             Diag.fail("artwork-swap",
@@ -70,22 +96,74 @@ final class SystemUiHook {
         }
     }
 
-    private static void applySynthetic(Object holder) throws Exception {
+    private static void applyArtwork(Object holder) throws Exception {
         if (holder == null || albumViewGetter == null) return;
         Object viewObj = albumViewGetter.invoke(holder);
         if (!(viewObj instanceof ImageView)) return;
         ImageView albumView = (ImageView) viewObj;
+        Context hostContext = albumView.getContext();
 
-        GifDrawable anim = syntheticFor(albumView.getContext());
+        ensureBridge(hostContext);
+
+        GifDrawable anim = null;
+        String source = null;
+        PayloadEnvelope env = fetchLatest();
+        if (env != null) {
+            if (env.generation == ipcGeneration && ipcDrawable != null) {
+                anim = ipcDrawable;
+                source = "ipc gen=" + env.generation;
+            } else if (fetchGuard.tryAccept(env.generation)) {
+                anim = new GifDrawable(env.data);
+                ipcDrawable = anim;
+                ipcGeneration = env.generation;
+                source = "ipc gen=" + env.generation;
+            } else {
+                // Stale payload: leave whatever is on screen untouched.
+                Diag.log("stale ipc payload ignored gen=" + env.generation);
+                return;
+            }
+        }
+        if (anim == null) {
+            anim = syntheticFor(hostContext);
+            source = "bundled";
+        }
         if (anim == null) return;
 
         if (needsSwap(albumView.getDrawable(), anim)) {
             albumView.setImageDrawable(anim);
-            Diag.log("synthetic artwork applied");
+            Diag.log("artwork applied from " + source);
         }
         if (anim instanceof Animatable) {
             ((Animatable) anim).start();
         }
+    }
+
+    private static void ensureBridge(Context hostContext) {
+        if (bridge != null || bindRequested || hostContext == null) return;
+        try {
+            Intent intent = new Intent();
+            intent.setComponent(ComponentName.unflattenFromString(BRIDGE_COMPONENT));
+            bindRequested = hostContext.bindService(intent, BRIDGE_CONNECTION,
+                    Context.BIND_AUTO_CREATE);
+            if (!bindRequested) {
+                Diag.log("bridge bind requested returned false");
+            }
+        } catch (Throwable t) {
+            bindRequested = false;
+            Reflect.onRuntimeFailure("bridge-bind", "bindService to companion bridge", t);
+        }
+    }
+
+    private static PayloadEnvelope fetchLatest() throws Exception {
+        IMotionArtBridge local = bridge;
+        if (local == null) return null;
+        Bundle bundle = local.fetchLatest();
+        if (bundle == null) return null;
+        return PayloadEnvelope.create(
+                bundle.getLong(BridgeService.KEY_GENERATION),
+                bundle.getString(BridgeService.KEY_TRACK_KEY),
+                bundle.getString(BridgeService.KEY_FORMAT),
+                bundle.getByteArray(BridgeService.KEY_DATA));
     }
 
     private static GifDrawable syntheticFor(Context hostContext)
