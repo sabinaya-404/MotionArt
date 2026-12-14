@@ -14,9 +14,12 @@ import android.widget.ImageView;
 
 import java.io.InputStream;
 import java.lang.reflect.Method;
+import java.lang.ref.WeakReference;
 import java.util.Collections;
 import java.util.Map;
 import java.util.WeakHashMap;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 import io.github.libxposed.api.XposedInterface;
 import pl.droidsonroids.gif.GifDrawable;
@@ -51,6 +54,18 @@ final class SystemUiHook {
     private static final Map<ImageView, Drawable> ORIGINALS =
             Collections.synchronizedMap(new WeakHashMap<>());
     private static volatile boolean shadeBlockLogged;
+
+    private static final ExecutorService FETCH_EXECUTOR = Executors.newSingleThreadExecutor(r -> {
+        Thread t = new Thread(r, "MotionArtFetch");
+        t.setDaemon(true);
+        return t;
+    });
+    private static volatile boolean fetchInFlight;
+    private static volatile boolean lastShadeEnabled;
+    private static volatile WeakReference<ImageView> lastAlbumView;
+
+    private static final int MAX_DECODED_DIMENSION = 2048;
+    private static final int MAX_DECODED_FRAMES = 600;
 
     private static final ServiceConnection BRIDGE_CONNECTION = new ServiceConnection() {
         @Override
@@ -112,39 +127,26 @@ final class SystemUiHook {
         if (!(viewObj instanceof ImageView)) return;
         ImageView albumView = (ImageView) viewObj;
         Context hostContext = albumView.getContext();
+        lastAlbumView = new WeakReference<>(albumView);
 
         ensureBridge(hostContext);
+        scheduleFetch();
 
-        GifDrawable anim = null;
-        String source = null;
-        FetchResult fetched = fetchLatest();
-        boolean shadeEnabled = fetched != null && fetched.shadeEnabled;
-        if (!SurfacePolicy.shouldApply(isDeviceLocked(hostContext), shadeEnabled)) {
+        if (!SurfacePolicy.shouldApply(isDeviceLocked(hostContext), lastShadeEnabled)) {
             restoreStock(albumView);
             return;
         }
-        PayloadEnvelope env = fetched != null ? fetched.envelope : null;
-        if (env != null) {
-            if (env.generation == ipcGeneration && ipcDrawable != null) {
-                anim = ipcDrawable;
-                source = "ipc gen=" + env.generation;
-            } else if (fetchGuard.tryAccept(env.generation)) {
-                anim = new GifDrawable(env.data);
-                ipcDrawable = anim;
-                ipcGeneration = env.generation;
-                source = "ipc gen=" + env.generation;
-            } else {
-                // Stale payload: leave whatever is on screen untouched.
-                Diag.log("stale ipc payload ignored gen=" + env.generation);
-                return;
-            }
-        }
-        if (anim == null) {
-            anim = syntheticFor(hostContext);
-            source = "bundled";
-        }
-        if (anim == null) return;
 
+        // Show what we already have now; a background fetch upgrades it
+        // on the next bind or as soon as the fetch completes (posted).
+        GifDrawable anim = ipcDrawable != null ? ipcDrawable : syntheticFor(hostContext);
+        String source = ipcDrawable != null ? "ipc gen=" + ipcGeneration : "bundled";
+        if (anim != null) {
+            applyDrawable(albumView, anim, source);
+        }
+    }
+
+    private static void applyDrawable(ImageView albumView, GifDrawable anim, String source) {
         if (needsSwap(albumView.getDrawable(), anim)) {
             synchronized (ORIGINALS) {
                 if (!ORIGINALS.containsKey(albumView)) {
@@ -157,6 +159,59 @@ final class SystemUiHook {
         shadeBlockLogged = false;
         if (anim instanceof Animatable) {
             ((Animatable) anim).start();
+        }
+    }
+
+    /** Fetches the newest payload off the main thread; single-flight. */
+    private static void scheduleFetch() {
+        if (fetchInFlight) return;
+        fetchInFlight = true;
+        FETCH_EXECUTOR.execute(() -> {
+            try {
+                FetchResult fetched = fetchLatest();
+                if (fetched == null) return;
+                lastShadeEnabled = fetched.shadeEnabled;
+                PayloadEnvelope env = fetched.envelope;
+                GifDrawable anim;
+                if (env.generation == ipcGeneration && ipcDrawable != null) {
+                    anim = ipcDrawable;
+                } else if (fetchGuard.tryAccept(env.generation)) {
+                    anim = new GifDrawable(env.data);
+                    checkDecodedBounds(anim);
+                    ipcDrawable = anim;
+                    ipcGeneration = env.generation;
+                } else {
+                    Diag.log("stale ipc payload ignored gen=" + env.generation);
+                    return;
+                }
+                ImageView view = lastAlbumView != null ? lastAlbumView.get() : null;
+                if (view != null) {
+                    String source = "ipc gen=" + env.generation;
+                    view.post(() -> {
+                        if (SurfacePolicy.shouldApply(
+                                isDeviceLocked(view.getContext()), lastShadeEnabled)) {
+                            applyDrawable(view, anim, source);
+                        } else {
+                            restoreStock(view);
+                        }
+                    });
+                }
+            } catch (Throwable t) {
+                Reflect.onRuntimeFailure("bridge-fetch", "background fetchLatest", t);
+            } finally {
+                fetchInFlight = false;
+            }
+        });
+    }
+
+    private static void checkDecodedBounds(GifDrawable gif) {
+        int w = gif.getIntrinsicWidth();
+        int h = gif.getIntrinsicHeight();
+        int frames = gif.getNumberOfFrames();
+        if (w <= 0 || h <= 0 || w > MAX_DECODED_DIMENSION || h > MAX_DECODED_DIMENSION
+                || frames > MAX_DECODED_FRAMES) {
+            throw new IllegalArgumentException(
+                    "decoded artwork out of bounds: " + w + "x" + h + ", frames=" + frames);
         }
     }
 

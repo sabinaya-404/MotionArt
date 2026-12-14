@@ -12,8 +12,12 @@ import java.util.Arrays;
  */
 final class PayloadEnvelope {
 
-    /** Temporary proof cap. Real artwork limits are an architecture decision. */
-    static final int MAX_PAYLOAD_BYTES = 8 * 1024 * 1024;
+    /**
+     * Binder-safe cap: transactions fail above roughly 1 MB total, so the
+     * envelope stays under that until a shared-memory transport lands.
+     * Real artwork limits are an architecture decision.
+     */
+    static final int MAX_PAYLOAD_BYTES = 900_000;
 
     static final String FORMAT_GIF = "image/gif";
 
