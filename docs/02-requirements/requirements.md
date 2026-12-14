@@ -92,6 +92,8 @@ Priorities: MUST = v1 fails without it; SHOULD = important, not a blocker; COULD
 | FR-024 | MotionArt shall handle track changes consistently with FR-016: while the native player still represents the previous track, its existing presentation may remain; once the native player updates to a new track, that track's native stock artwork shall be shown until the new track's own validated animation is ready, then switch once to that animation. The previous track's animation shall never be displayed as the new track's artwork, late or stale artwork for a previous track shall never be displayed, and no transition shall show blank artwork. | MUST | On-device test (rapid skip, slow synthetic fetch) |
 | FR-025 | MotionArt shall release animation resources when playback ends, the session terminates, or the media player is destroyed. | MUST | On-device test; memory inspection |
 | FR-026 | MotionArt shall recover safely from SystemUI recreation: after restart, it re-establishes state from current playback rather than assuming prior state, and never crashes or loops on startup. | MUST | On-device test (kill/restart SystemUI repeatedly) |
+| FR-047 | On the lock screen surface, MotionArt shall animate artwork by default whenever FR-021 applies. No user toggle gates lockscreen animation in v1. | MUST | On-device test (locked device, track playing) |
+| FR-048 | On the notification shade surface, MotionArt shall keep stock static artwork by default. The companion shall offer a toggle (default off); when the user enables it, shade artwork animates like the lockscreen. Disabling shade animation, or moving from lockscreen to shade with it off, shall restore the stock drawable and stop our animation on the shared player view. | MUST | On-device test (shade with toggle off and on) |
 
 ### 4.5 Companion application
 
@@ -221,7 +223,7 @@ Charter objectives (§6 of the charter) mapped to requirements and primary verif
 | 3. Display in native player | FR-014, FR-018–FR-021 | On-device; static inspection |
 | 4. Preserve native player | FR-015, FR-016 | On-device (all controls) |
 | 5. Stock fallback | FR-011, FR-017 | On-device; failure injection |
-| 6. Lifecycle safety | FR-022–FR-026, NFR-001, NFR-002, NFR-008 | On-device cycles; failure injection |
+| 6. Lifecycle safety | FR-022–FR-026, FR-047, FR-048, NFR-001, NFR-002, NFR-008 | On-device cycles; failure injection |
 | 7. Encrypted bounded cache | FR-032–FR-038, NFR-006 | Unit (eviction/expiry/corruption); file/backup inspection |
 | 8. Companion + diagnostics | FR-027–FR-031, FR-039–FR-041, NFR-011 | Manual usability; log inspection |
 

@@ -1,6 +1,6 @@
 # MotionArt project charter
 
-Status: draft for owner review
+Status: accepted baseline (owner directions applied 2026-12-14; see SRS §1.4)
 Date: 2026-12-14
 Owner: Sabinaya Khadka
 
@@ -186,15 +186,15 @@ Explicit non-criteria for v1: immersive presentation, MP4/HLS playback, and supp
 Assumptions (each needs confirmation where noted):
 
 - A1. The owner tests on the physical target device. (Needs owner confirmation of testing cadence.)
-- A2. LSPosed (modern libxposed API) is available and permitted on the target ROM. UNVERIFIED in this charter; to be confirmed before build setup.
+- A2. LSPosed (modern libxposed API) is available and permitted on the target ROM. Resolved: verified on the target device during Milestone 3 (module loads in SystemUI on the SDK 33 baseline).
 - A3. The user (owner) accepts granting notification-listener access to the companion app. (Owner decision.)
 
 Unresolved questions requiring owner decision (full list in the final report of this job):
 
-- Q1. v1 artwork source direction, given R3/R4: static-only enhancement first, user-configured provider endpoint, or pipeline-first with synthetic assets until a terms-clean provider is approved.
+- Q1. v1 artwork source direction, given R3/R4: static-only enhancement first, user-configured provider endpoint, or pipeline-first with synthetic assets until a terms-clean provider is approved. (Resolved by owner direction: pipeline-first with synthetic assets.)
 - Q2. Cache limits: maximum total size, per-entry size cap, and expiry period.
-- Q3. Repository location and remote: this repository is currently empty with no remote; confirm it is the permanent home before the first commit (no commit is made by this job).
-- Q4. Rendering direction for the first spike: native animated images (PROPOSED, §7.1) versus deferring all rendering until a video provider decision exists.
+- Q3. Repository location and remote: this repository is currently empty with no remote; confirm it is the permanent home before the first commit (no commit is made by this job). (Resolved: this repository was confirmed as the project home and published on GitHub.)
+- Q4. Rendering direction for the first spike: native animated images (PROPOSED, §7.1) versus deferring all rendering until a video provider decision exists. (Resolved by owner direction: native animated-image experiment approved for the initial spike.)
 
 ## Annex A. Documentation conventions
 
