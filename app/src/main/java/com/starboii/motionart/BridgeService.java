@@ -16,6 +16,10 @@ public class BridgeService extends Service {
     static final String KEY_TRACK_KEY = "track_key";
     static final String KEY_FORMAT = "format";
     static final String KEY_DATA = "data";
+    static final String KEY_SHADE_ENABLED = "shade_enabled";
+
+    private static final String PREFS = "bridge_proof";
+    private static final String PREF_SHADE_ENABLED = "shade_enabled";
 
     private static final String SYSTEMUI_PACKAGE = "com.android.systemui";
 
@@ -44,6 +48,9 @@ public class BridgeService extends Service {
             bundle.putString(KEY_TRACK_KEY, env.trackKey);
             bundle.putString(KEY_FORMAT, env.format);
             bundle.putByteArray(KEY_DATA, env.data);
+            boolean shadeEnabled = getSharedPreferences(PREFS, MODE_PRIVATE)
+                    .getBoolean(PREF_SHADE_ENABLED, false);
+            bundle.putBoolean(KEY_SHADE_ENABLED, shadeEnabled);
             return bundle;
         }
     };

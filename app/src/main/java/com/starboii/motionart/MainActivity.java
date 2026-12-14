@@ -4,6 +4,7 @@ import android.app.Activity;
 import android.content.SharedPreferences;
 import android.os.Bundle;
 import android.widget.Button;
+import android.widget.Switch;
 import android.widget.TextView;
 
 import java.io.InputStream;
@@ -23,6 +24,15 @@ public class MainActivity extends Activity {
         cache = new ArtworkCache(this);
 
         TextView status = findViewById(R.id.statusText);
+        Switch shadeSwitch = findViewById(R.id.shadeSwitch);
+        SharedPreferences shadePrefs = getSharedPreferences(PREFS, MODE_PRIVATE);
+        shadeSwitch.setChecked(shadePrefs.getBoolean("shade_enabled", false));
+        shadeSwitch.setOnCheckedChangeListener((button, checked) -> {
+            shadePrefs.edit().putBoolean("shade_enabled", checked).apply();
+            status.setText(checked
+                    ? "Notification shade animation on."
+                    : "Notification shade animation off (static artwork). Lock screen always animates.");
+        });
         Button send = findViewById(R.id.sendButton);
         send.setOnClickListener(v -> {
             try {

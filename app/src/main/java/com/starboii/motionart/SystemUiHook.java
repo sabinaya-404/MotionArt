@@ -1,5 +1,6 @@
 package com.starboii.motionart;
 
+import android.app.KeyguardManager;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
@@ -107,7 +108,13 @@ final class SystemUiHook {
 
         GifDrawable anim = null;
         String source = null;
-        PayloadEnvelope env = fetchLatest();
+        FetchResult fetched = fetchLatest();
+        boolean shadeEnabled = fetched != null && fetched.shadeEnabled;
+        if (!SurfacePolicy.shouldApply(isDeviceLocked(hostContext), shadeEnabled)) {
+            Diag.log("surface policy: shade animation off, keeping stock");
+            return;
+        }
+        PayloadEnvelope env = fetched != null ? fetched.envelope : null;
         if (env != null) {
             if (env.generation == ipcGeneration && ipcDrawable != null) {
                 anim = ipcDrawable;
@@ -154,16 +161,34 @@ final class SystemUiHook {
         }
     }
 
-    private static PayloadEnvelope fetchLatest() throws Exception {
+    private static boolean isDeviceLocked(Context context) {
+        KeyguardManager km = (KeyguardManager)
+                context.getSystemService(Context.KEYGUARD_SERVICE);
+        return km != null && km.isDeviceLocked();
+    }
+
+    private static final class FetchResult {
+        final PayloadEnvelope envelope;
+        final boolean shadeEnabled;
+
+        FetchResult(PayloadEnvelope envelope, boolean shadeEnabled) {
+            this.envelope = envelope;
+            this.shadeEnabled = shadeEnabled;
+        }
+    }
+
+    private static FetchResult fetchLatest() throws Exception {
         IMotionArtBridge local = bridge;
         if (local == null) return null;
         Bundle bundle = local.fetchLatest();
         if (bundle == null) return null;
-        return PayloadEnvelope.create(
+        PayloadEnvelope env = PayloadEnvelope.create(
                 bundle.getLong(BridgeService.KEY_GENERATION),
                 bundle.getString(BridgeService.KEY_TRACK_KEY),
                 bundle.getString(BridgeService.KEY_FORMAT),
                 bundle.getByteArray(BridgeService.KEY_DATA));
+        boolean shadeEnabled = bundle.getBoolean(BridgeService.KEY_SHADE_ENABLED, false);
+        return new FetchResult(env, shadeEnabled);
     }
 
     private static GifDrawable syntheticFor(Context hostContext)
