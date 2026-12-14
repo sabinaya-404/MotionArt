@@ -340,8 +340,18 @@ final class SystemUiHook {
         if (bundle == null) return null;
 
         if (bundle.containsKey(BridgeService.KEY_SHM)) {
-            readSpikePayload(bundle);
-            return null; // spike only: verified, not rendered
+            byte[] data = readSharedMemory(bundle);
+            String expected = bundle.getString(BridgeService.KEY_SHA256);
+            if (expected != null && !PayloadHash.sha256Hex(data).equals(expected)) {
+                throw new SecurityException("shm payload hash mismatch");
+            }
+            PayloadEnvelope env = PayloadEnvelope.create(
+                    bundle.getLong(BridgeService.KEY_GENERATION),
+                    bundle.getString(BridgeService.KEY_TRACK_KEY),
+                    bundle.getString(BridgeService.KEY_FORMAT),
+                    data);
+            boolean shadeEnabled = bundle.getBoolean(BridgeService.KEY_SHADE_ENABLED, false);
+            return new FetchResult(env, shadeEnabled);
         }
 
         byte[] data = bundle.getByteArray(BridgeService.KEY_DATA);
@@ -359,7 +369,7 @@ final class SystemUiHook {
         return new FetchResult(env, shadeEnabled);
     }
 
-    private static void readSpikePayload(Bundle bundle) throws Exception {
+    private static byte[] readSharedMemory(Bundle bundle) throws Exception {
         SharedMemory shm = bundle.getParcelable(
                 BridgeService.KEY_SHM, SharedMemory.class);
         if (shm == null) throw new SecurityException("missing shared memory");
@@ -368,10 +378,7 @@ final class SystemUiHook {
             byte[] data = new byte[buffer.remaining()];
             buffer.get(data);
             SharedMemory.unmap(buffer);
-            String expected = bundle.getString(BridgeService.KEY_SHA256);
-            boolean ok = PayloadHash.sha256Hex(data).equals(expected);
-            Diag.log("shm spike bytes=" + data.length + " hashMatch=" + ok);
-            if (!ok) throw new SecurityException("shm payload hash mismatch");
+            return data;
         } finally {
             shm.close();
         }

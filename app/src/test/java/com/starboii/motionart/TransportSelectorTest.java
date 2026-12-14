@@ -10,12 +10,12 @@ public class TransportSelectorTest {
     @Test
     public void smallPayloadsStayOnBinder() {
         assertFalse(TransportSelector.useSharedMemory(0));
-        assertFalse(TransportSelector.useSharedMemory(PayloadEnvelope.MAX_PAYLOAD_BYTES));
+        assertFalse(TransportSelector.useSharedMemory(PayloadEnvelope.BINDER_SAFE_BYTES));
     }
 
     @Test
     public void largePayloadsUseSharedMemory() {
-        assertTrue(TransportSelector.useSharedMemory(PayloadEnvelope.MAX_PAYLOAD_BYTES + 1));
+        assertTrue(TransportSelector.useSharedMemory(PayloadEnvelope.BINDER_SAFE_BYTES + 1));
         assertTrue(TransportSelector.useSharedMemory(4 * 1024 * 1024));
     }
 }

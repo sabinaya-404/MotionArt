@@ -75,14 +75,21 @@ public class MainActivity extends Activity {
         });
         Button sendLarge = findViewById(R.id.sendLargeButton);
         sendLarge.setOnClickListener(v -> {
-            byte[] big = new byte[2 * 1024 * 1024];
-            for (int i = 0; i < big.length; i++) {
-                big[i] = (byte) (i % 251);
+            try {
+                long generation = generationCounter.next();
+                byte[] bytes;
+                try (InputStream in = getResources().openRawResource(R.raw.large_test_animation)) {
+                    bytes = in.readAllBytes();
+                }
+                PayloadEnvelope env = PayloadEnvelope.create(
+                        generation, "synthetic-test-track", PayloadEnvelope.FORMAT_GIF, bytes);
+                LatestArtwork.put(env);
+                cache.put(env);
+                status.setText("Large payload gen=" + generation + " (" + bytes.length
+                        + " bytes, shared memory). Now lock the phone and play music.");
+            } catch (Throwable t) {
+                status.setText("Failed: " + t.getClass().getSimpleName() + ": " + t.getMessage());
             }
-            long generation = generationCounter.next();
-            BridgeService.setSpikePayload(big, generation);
-            status.setText("Large spike payload gen=" + generation + " (" + big.length
-                    + " bytes) queued. Now lock the phone and play music.");
         });
         Button send = findViewById(R.id.sendButton);
         send.setOnClickListener(v -> {

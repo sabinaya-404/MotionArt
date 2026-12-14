@@ -11,6 +11,6 @@ final class TransportSelector {
     }
 
     static boolean useSharedMemory(int payloadBytes) {
-        return payloadBytes > PayloadEnvelope.MAX_PAYLOAD_BYTES;
+        return payloadBytes > PayloadEnvelope.BINDER_SAFE_BYTES;
     }
 }

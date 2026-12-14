@@ -13,11 +13,13 @@ import java.util.Arrays;
 final class PayloadEnvelope {
 
     /**
-     * Binder-safe cap: transactions fail above roughly 1 MB total, so the
-     * envelope stays under that until a shared-memory transport lands.
-     * Real artwork limits are an architecture decision.
+     * Hard sanity bound for any payload. Payloads above BINDER_SAFE_BYTES
+     * travel via shared memory, never as inline Binder bytes.
      */
-    static final int MAX_PAYLOAD_BYTES = 900_000;
+    static final int MAX_PAYLOAD_BYTES = 16 * 1024 * 1024;
+
+    /** Largest payload marshalled inline in a Binder transaction. */
+    static final int BINDER_SAFE_BYTES = 900_000;
 
     static final String FORMAT_GIF = "image/gif";
 

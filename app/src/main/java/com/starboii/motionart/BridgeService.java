@@ -4,6 +4,8 @@ import android.app.Service;
 import android.content.Intent;
 import android.os.Bundle;
 import android.os.IBinder;
+import android.os.Parcel;
+import android.os.RemoteException;
 import android.os.SharedMemory;
 import android.system.OsConstants;
 import android.util.Log;
@@ -11,8 +13,12 @@ import android.util.Log;
 import java.nio.ByteBuffer;
 
 /**
- * Binder endpoint the SystemUI hook pulls the latest artwork payload from.
+ * Binder endpoint the SystemUI hook pulls artwork payloads from.
  * Only callers from com.android.systemui are served; everyone else gets null.
+ *
+ * Small payloads travel inline as bytes. Payloads over the Binder-safe
+ * threshold travel through shared memory: the Bundle then carries the
+ * SharedMemory parcelable (an FD) plus metadata, never the bytes.
  */
 public class BridgeService extends Service {
 
@@ -24,54 +30,32 @@ public class BridgeService extends Service {
     static final String KEY_SHA256 = "sha256";
     static final String KEY_SHM = "shm";
 
-    private static volatile byte[] spikeData;
-    private static volatile long spikeGeneration;
-
-    /** Spike only: queue a large payload for one shared-memory round-trip. */
-    static void setSpikePayload(byte[] data, long generation) {
-        spikeData = data;
-        spikeGeneration = generation;
-    }
-
-    private static Bundle spikeBundle() throws Exception {
-        byte[] data = spikeData;
-        if (data == null) return null;
-        SharedMemory shm = SharedMemory.create("motionart-spike", data.length);
-        ByteBuffer buffer = shm.map(
-                OsConstants.PROT_READ | OsConstants.PROT_WRITE, 0, data.length);
-        buffer.put(data);
-        SharedMemory.unmap(buffer);
-        shm.setProtect(OsConstants.PROT_READ);
-        Bundle bundle = new Bundle();
-        bundle.putParcelable(KEY_SHM, shm);
-        bundle.putString(KEY_SHA256, PayloadHash.sha256Hex(data));
-        bundle.putLong(KEY_GENERATION, spikeGeneration);
-        bundle.putBoolean(KEY_SHADE_ENABLED, false);
-        // Sender deliberately does not close here: the FD must stay valid
-        // until Binder marshals it. The receiver closes its duplicate.
-        // Integration must close post-transact to avoid one leaked FD per fetch.
-        return bundle;
-    }
-
     private static final String PREFS = "bridge_proof";
     private static final String PREF_SHADE_ENABLED = "shade_enabled";
 
     private static final String SYSTEMUI_PACKAGE = "com.android.systemui";
 
+    // Closed after the transaction that carried it has been marshalled.
+    private volatile SharedMemory pendingClose;
+
     private final IMotionArtBridge.Stub binder = new IMotionArtBridge.Stub() {
+        @Override
+        public boolean onTransact(int code, Parcel data, Parcel reply, int flags)
+                throws RemoteException {
+            try {
+                return super.onTransact(code, data, reply, flags);
+            } finally {
+                SharedMemory toClose = pendingClose;
+                pendingClose = null;
+                if (toClose != null) toClose.close();
+            }
+        }
+
         @Override
         public Bundle fetchLatest() {
             if (!isSystemUiCaller()) {
                 Log.w("MotionArt", "bridge fetch rejected for non-SystemUI caller");
                 return null;
-            }
-            if (spikeData != null) {
-                try {
-                    return spikeBundle();
-                } catch (Exception e) {
-                    Log.w("MotionArt", "spike bundle failed", e);
-                    return null;
-                }
             }
             PayloadEnvelope env = LatestArtwork.get();
             if (env == null) {
@@ -86,18 +70,44 @@ public class BridgeService extends Service {
                 if (env != null) LatestArtwork.put(env);
             }
             if (env == null) return null;
+
+            boolean shadeEnabled = getSharedPreferences(PREFS, MODE_PRIVATE)
+                    .getBoolean(PREF_SHADE_ENABLED, false);
+            try {
+                if (TransportSelector.useSharedMemory(env.data.length)) {
+                    return shmBundle(env, shadeEnabled);
+                }
+            } catch (Exception e) {
+                Log.w("MotionArt", "shared memory bundle failed, serving inline", e);
+            }
             Bundle bundle = new Bundle();
             bundle.putLong(KEY_GENERATION, env.generation);
             bundle.putString(KEY_TRACK_KEY, env.trackKey);
             bundle.putString(KEY_FORMAT, env.format);
             bundle.putByteArray(KEY_DATA, env.data);
             bundle.putString(KEY_SHA256, PayloadHash.sha256Hex(env.data));
-            boolean shadeEnabled = getSharedPreferences(PREFS, MODE_PRIVATE)
-                    .getBoolean(PREF_SHADE_ENABLED, false);
             bundle.putBoolean(KEY_SHADE_ENABLED, shadeEnabled);
             return bundle;
         }
     };
+
+    private Bundle shmBundle(PayloadEnvelope env, boolean shadeEnabled) throws Exception {
+        SharedMemory shm = SharedMemory.create("motionart-payload", env.data.length);
+        ByteBuffer buffer = shm.map(
+                OsConstants.PROT_READ | OsConstants.PROT_WRITE, 0, env.data.length);
+        buffer.put(env.data);
+        SharedMemory.unmap(buffer);
+        shm.setProtect(OsConstants.PROT_READ);
+        pendingClose = shm;
+        Bundle bundle = new Bundle();
+        bundle.putParcelable(KEY_SHM, shm);
+        bundle.putLong(KEY_GENERATION, env.generation);
+        bundle.putString(KEY_TRACK_KEY, env.trackKey);
+        bundle.putString(KEY_FORMAT, env.format);
+        bundle.putString(KEY_SHA256, PayloadHash.sha256Hex(env.data));
+        bundle.putBoolean(KEY_SHADE_ENABLED, shadeEnabled);
+        return bundle;
+    }
 
     @Override
     public IBinder onBind(Intent intent) {
