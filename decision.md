@@ -84,6 +84,20 @@ Two bugs found and fixed on the way, both worth remembering:
 
 Surface policy, decided from device testing: lockscreen animates by default (no toggle). The notification shade is static by default, with a companion toggle ("Animate in notification shade", off by default) to opt in. The subtlety: lockscreen and shade share the same player view, so blocking the shade has to actively restore the stock drawable and stop our animation. Just skipping the swap leaves the lockscreen's animated drawable sitting in the shade. Verified on device both ways in logs (`stock restored` on shade entry, `applied from ipc` on lockscreen), with the shade opened remotely via `cmd statusbar expand-notifications`.
 
+## 2026-12-14: post-audit hardening round
+
+A full read-only audit at Milestone 5 produced a ranked fix list. Applied in small commits, each ending green:
+
+- Signing-file patterns added to `.gitignore` as pure precaution.
+- Keystore key retrieval hardened: double-checked synchronized generation, explicit GCM IV-length assertion on encrypt.
+- Cache index persistence is atomic (rename-over) with an orphan sweep on open, so a lost index no longer strands files forever.
+- Bridge fetch moved off the main thread: binds apply the cached drawable instantly (bundled fallback first), a single-flight background fetch posts the IPC upgrade when it lands. Verified on device (`bundled`, then `ipc gen=N` about a second later, no failures).
+- Decoded artwork bounds enforced after decode (dimensions and frame count caps), and the envelope cap lowered to a Binder-safe 900 KB until a shared-memory transport exists. That transport is the remaining known limit: real artwork over ~900 KB needs it, or a different channel, before providers arrive.
+- Backup/transfer fully excluded via data extraction rules, on top of the no-backup storage location.
+- Docs aligned: shade behaviour added to the SRS (FR-047/048), charter status and resolved questions updated, README status refreshed.
+
+Deliberately not changed: the bridge keeps its UID package check instead of a signature permission, because SystemUI is platform-signed and could never hold our signature permission. The check is the mechanism. User-visible hook-health reporting is still log-only; a companion diagnostics surface belongs with playback detection (Milestone 6).
+
 ## Direction note: whole-lockscreen presentation is the goal eventually
 
 The small native album square was a proving ground, not the destination. The plan stays: animated artwork across the whole lockscreen as the immersive presentation mode, after the native-mode pipeline (detection, IPC, cache, providers) is proven. That remains deferred in v1 terms (charter §7.2, SRS FR-042), so no immersive work starts until its milestone. Recording it here so the intent is not lost between sessions.
