@@ -71,6 +71,22 @@ public class MusicBrainzParserTest {
     }
 
     @Test
+    public void featuredArtistSuffixInTitleStillMatches() throws Exception {
+        String json = "{\"recordings\":[{\"id\":\"r1\","
+                + "\"title\":\"Rapp Snitch Knishes\","
+                + "\"artist-credit\":[{\"name\":\"MF DOOM\"}],"
+                + "\"releases\":[{\"id\":\"mm-food\",\"title\":\"Mm..Food\"}]}]}";
+        List<MusicBrainzParser.Candidate> candidates =
+                MusicBrainzParser.parseRecordingSearch(json);
+        TrackIdentity identity = TrackIdentity.from(
+                "Rapp Snitch Knishes (feat. Mr. Fantastik)", "MF DOOM", null, 0);
+        MusicBrainzParser.ReleaseRef release =
+                MusicBrainzParser.selectRelease(candidates, identity);
+        assertNotNull(release);
+        assertEquals("mm-food", release.id());
+    }
+
+    @Test
     public void emptyAndInvalidResponses() throws Exception {
         assertEquals(0, MusicBrainzParser.parseRecordingSearch("{\"recordings\":[]}").size());
         assertThrows(JSONException.class, () -> MusicBrainzParser.parseRecordingSearch("not json"));

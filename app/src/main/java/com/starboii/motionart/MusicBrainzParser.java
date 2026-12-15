@@ -67,6 +67,13 @@ final class MusicBrainzParser {
         return out;
     }
 
+    /** Title with a trailing featured-artist parenthetical removed, for matching. */
+    static String matchTitle(String title) {
+        if (title == null) return "";
+        return title.replaceAll(
+                "\\s*\\((?:feat\\.?|ft\\.?|featuring)[^)]*\\)\\s*$", "").trim();
+    }
+
     /**
      * First candidate whose title and primary artist match the track
      * exactly after normalization. When the track's album is known, the
@@ -74,11 +81,11 @@ final class MusicBrainzParser {
      */
     static ReleaseRef selectRelease(List<Candidate> candidates, TrackIdentity identity) {
         if (identity == null) return null;
-        String wantTitle = TrackIdentity.normalize(identity.title);
+        String wantTitle = TrackIdentity.normalize(matchTitle(identity.title));
         String wantArtist = TrackIdentity.normalize(identity.artist);
         String wantAlbum = TrackIdentity.normalize(identity.album);
         for (Candidate candidate : candidates) {
-            if (!TrackIdentity.normalize(candidate.title()).equals(wantTitle)) continue;
+            if (!TrackIdentity.normalize(matchTitle(candidate.title())).equals(wantTitle)) continue;
             String candidateArtist = TrackIdentity.normalize(
                     TrackIdentity.primaryArtist(candidate.artist()));
             if (!candidateArtist.equals(wantArtist)) continue;
