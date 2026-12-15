@@ -297,7 +297,7 @@ final class SystemUiHook {
             if (original != null && current != original) {
                 albumView.setImageDrawable(original);
             }
-            shadeBlockLogged = false;
+            shadeBlockLogged = true;
             Diag.log("surface policy: shade animation off, stock restored");
         } else if (!shadeBlockLogged) {
             shadeBlockLogged = true;
