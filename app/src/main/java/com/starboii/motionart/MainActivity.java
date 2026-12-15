@@ -61,6 +61,19 @@ public class MainActivity extends Activity {
 
         TextView status = findViewById(R.id.statusText);
         listenerStatus = findViewById(R.id.listenerStatusText);
+        Button autostart = findViewById(R.id.autostartButton);
+        autostart.setOnClickListener(v -> {
+            try {
+                Intent intent = new Intent(Intent.ACTION_MAIN);
+                intent.setComponent(new android.content.ComponentName(
+                        "com.miui.securitycenter",
+                        "com.miui.permcenter.autostart.AutoStartManagementActivity"));
+                startActivity(intent);
+            } catch (Throwable t) {
+                status.setText("Could not open autostart settings: " + t.getMessage()
+                        + ". Open the Security app and enable MotionArt under Autostart manually.");
+            }
+        });
         Button grant = findViewById(R.id.grantButton);
         grant.setOnClickListener(v -> startActivity(
                 new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)));

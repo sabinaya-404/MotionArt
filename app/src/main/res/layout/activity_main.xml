@@ -18,6 +18,20 @@
         android:layout_marginTop="16dp"
         android:textSize="14sp" />
 
+    <TextView
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="16dp"
+        android:text="HyperOS also blocks background starts unless MotionArt is allowed in Autostart settings. Without it, detection will not restart after force-stop or reboot."
+        android:textSize="14sp" />
+
+    <Button
+        android:id="@+id/autostartButton"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:text="Open autostart settings" />
+
     <Button
         android:id="@+id/grantButton"
         android:layout_width="wrap_content"
