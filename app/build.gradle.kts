@@ -42,4 +42,7 @@ dependencies {
     // Animated GIF decoding; see docs/decision.md for the history behind this choice.
     implementation("pl.droidsonroids.gif:android-gif-drawable:1.2.33")
     testImplementation("junit:junit:4.13.2")
+    // Real org.json implementation for host-JVM unit tests; at runtime the
+    // Android framework provides org.json, so this adds no shipped code.
+    testImplementation("org.json:json:20231013")
 }
