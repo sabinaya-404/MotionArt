@@ -66,6 +66,7 @@ final class SystemUiHook {
     });
     private static volatile boolean fetchInFlight;
     private static volatile boolean lastShadeEnabled;
+    private static volatile boolean lastPlaying;
     private static volatile WeakReference<ImageView> lastAlbumView;
     private static volatile WeakReference<Object> lastHolder;
     private static volatile boolean keyguardListenerRegistered;
@@ -162,7 +163,8 @@ final class SystemUiHook {
         ensureKeyguardListener(hostContext);
         scheduleFetch();
 
-        if (!SurfacePolicy.shouldApply(isDeviceLocked(hostContext), lastShadeEnabled)) {
+        boolean locked = isDeviceLocked(hostContext);
+        if (!SurfacePolicy.shouldApply(locked, lastShadeEnabled)) {
             restoreStock(albumView);
             return;
         }
@@ -172,11 +174,13 @@ final class SystemUiHook {
         Drawable anim = ipcDrawable != null ? ipcDrawable : syntheticFor(hostContext);
         String source = ipcDrawable != null ? "ipc gen=" + ipcGeneration : "bundled";
         if (anim != null) {
-            applyDrawable(albumView, anim, source);
+            boolean animate = SurfacePolicy.shouldAnimate(locked, lastShadeEnabled, lastPlaying);
+            applyDrawable(albumView, anim, source, animate);
         }
     }
 
-    private static void applyDrawable(ImageView albumView, Drawable anim, String source) {
+    private static void applyDrawable(ImageView albumView, Drawable anim, String source,
+                                      boolean animate) {
         if (needsSwap(albumView.getDrawable(), anim)) {
             synchronized (ORIGINALS) {
                 if (!ORIGINALS.containsKey(albumView)) {
@@ -188,7 +192,11 @@ final class SystemUiHook {
         }
         shadeBlockLogged = false;
         if (anim instanceof Animatable) {
-            ((Animatable) anim).start();
+            if (animate) {
+                ((Animatable) anim).start();
+            } else {
+                ((Animatable) anim).stop();
+            }
         }
     }
 
@@ -201,6 +209,7 @@ final class SystemUiHook {
                 FetchResult fetched = fetchLatest();
                 if (fetched == null) return;
                 lastShadeEnabled = fetched.shadeEnabled;
+                lastPlaying = fetched.playing;
                 PayloadEnvelope env = fetched.envelope;
                 Drawable anim;
                 if (env.generation == ipcGeneration && ipcDrawable != null) {
@@ -218,9 +227,11 @@ final class SystemUiHook {
                 if (view != null) {
                     String source = "ipc gen=" + env.generation;
                     view.post(() -> {
-                        if (SurfacePolicy.shouldApply(
-                                isDeviceLocked(view.getContext()), lastShadeEnabled)) {
-                            applyDrawable(view, anim, source);
+                        boolean lockedNow = isDeviceLocked(view.getContext());
+                        if (SurfacePolicy.shouldApply(lockedNow, lastShadeEnabled)) {
+                            boolean animate = SurfacePolicy.shouldAnimate(
+                                    lockedNow, lastShadeEnabled, lastPlaying);
+                            applyDrawable(view, anim, source, animate);
                         } else {
                             restoreStock(view);
                         }
@@ -350,10 +361,12 @@ final class SystemUiHook {
     private static final class FetchResult {
         final PayloadEnvelope envelope;
         final boolean shadeEnabled;
+        final boolean playing;
 
-        FetchResult(PayloadEnvelope envelope, boolean shadeEnabled) {
+        FetchResult(PayloadEnvelope envelope, boolean shadeEnabled, boolean playing) {
             this.envelope = envelope;
             this.shadeEnabled = shadeEnabled;
+            this.playing = playing;
         }
     }
 
@@ -375,7 +388,8 @@ final class SystemUiHook {
                     bundle.getString(BridgeService.KEY_FORMAT),
                     data);
             boolean shadeEnabled = bundle.getBoolean(BridgeService.KEY_SHADE_ENABLED, false);
-            return new FetchResult(env, shadeEnabled);
+            boolean playing = bundle.getBoolean(BridgeService.KEY_PLAYING, false);
+            return new FetchResult(env, shadeEnabled, playing);
         }
 
         byte[] data = bundle.getByteArray(BridgeService.KEY_DATA);
@@ -390,7 +404,8 @@ final class SystemUiHook {
                 bundle.getString(BridgeService.KEY_FORMAT),
                 data);
         boolean shadeEnabled = bundle.getBoolean(BridgeService.KEY_SHADE_ENABLED, false);
-        return new FetchResult(env, shadeEnabled);
+        boolean playing = bundle.getBoolean(BridgeService.KEY_PLAYING, false);
+        return new FetchResult(env, shadeEnabled, playing);
     }
 
     private static byte[] readSharedMemory(Bundle bundle) throws Exception {

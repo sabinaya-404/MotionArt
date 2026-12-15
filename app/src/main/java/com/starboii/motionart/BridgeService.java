@@ -29,6 +29,7 @@ public class BridgeService extends Service {
     static final String KEY_SHADE_ENABLED = "shade_enabled";
     static final String KEY_SHA256 = "sha256";
     static final String KEY_SHM = "shm";
+    static final String KEY_PLAYING = "playing";
 
     private static final String PREFS = "bridge_proof";
     private static final String PREF_SHADE_ENABLED = "shade_enabled";
@@ -73,9 +74,10 @@ public class BridgeService extends Service {
 
             boolean shadeEnabled = getSharedPreferences(PREFS, MODE_PRIVATE)
                     .getBoolean(PREF_SHADE_ENABLED, false);
+            boolean playing = PlaybackListenerService.isCurrentPlaying();
             try {
                 if (TransportSelector.useSharedMemory(env.data.length)) {
-                    return shmBundle(env, shadeEnabled);
+                    return shmBundle(env, shadeEnabled, playing);
                 }
             } catch (Exception e) {
                 Log.w("MotionArt", "shared memory bundle failed, serving inline", e);
@@ -87,11 +89,13 @@ public class BridgeService extends Service {
             bundle.putByteArray(KEY_DATA, env.data);
             bundle.putString(KEY_SHA256, PayloadHash.sha256Hex(env.data));
             bundle.putBoolean(KEY_SHADE_ENABLED, shadeEnabled);
+            bundle.putBoolean(KEY_PLAYING, playing);
             return bundle;
         }
     };
 
-    private Bundle shmBundle(PayloadEnvelope env, boolean shadeEnabled) throws Exception {
+    private Bundle shmBundle(PayloadEnvelope env, boolean shadeEnabled, boolean playing)
+            throws Exception {
         SharedMemory shm = SharedMemory.create("motionart-payload", env.data.length);
         ByteBuffer buffer = shm.map(
                 OsConstants.PROT_READ | OsConstants.PROT_WRITE, 0, env.data.length);
@@ -106,6 +110,7 @@ public class BridgeService extends Service {
         bundle.putString(KEY_FORMAT, env.format);
         bundle.putString(KEY_SHA256, PayloadHash.sha256Hex(env.data));
         bundle.putBoolean(KEY_SHADE_ENABLED, shadeEnabled);
+        bundle.putBoolean(KEY_PLAYING, playing);
         return bundle;
     }
 
