@@ -22,6 +22,7 @@ final class PayloadEnvelope {
     static final int BINDER_SAFE_BYTES = 900_000;
 
     static final String FORMAT_GIF = "image/gif";
+    static final String FORMAT_JPEG = "image/jpeg";
 
     final long generation;
     final String trackKey;
@@ -54,8 +55,19 @@ final class PayloadEnvelope {
         }
         if (FORMAT_GIF.equals(format)) {
             requireGifHeader(data);
+        } else if (FORMAT_JPEG.equals(format)) {
+            requireJpegHeader(data);
         }
         return new PayloadEnvelope(generation, trackKey, format, Arrays.copyOf(data, data.length));
+    }
+
+    private static void requireJpegHeader(byte[] data) {
+        if (data.length < 3
+                || (data[0] & 0xFF) != 0xFF
+                || (data[1] & 0xFF) != 0xD8
+                || (data[2] & 0xFF) != 0xFF) {
+            throw new IllegalArgumentException("data is not a JPEG (bad header)");
+        }
     }
 
     private static void requireGifHeader(byte[] data) {

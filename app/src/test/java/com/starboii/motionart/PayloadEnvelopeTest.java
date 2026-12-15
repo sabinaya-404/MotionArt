@@ -52,6 +52,19 @@ public class PayloadEnvelopeTest {
     }
 
     @Test
+    public void acceptsJpegPayload() {
+        byte[] jpeg = new byte[]{(byte) 0xFF, (byte) 0xD8, (byte) 0xFF, (byte) 0xE0, 1, 2, 3};
+        PayloadEnvelope env = PayloadEnvelope.create(1, "t", PayloadEnvelope.FORMAT_JPEG, jpeg);
+        assertEquals(PayloadEnvelope.FORMAT_JPEG, env.format);
+    }
+
+    @Test
+    public void rejectsNonJpegDataForJpegFormat() {
+        assertThrows(IllegalArgumentException.class,
+                () -> PayloadEnvelope.create(1, "t", PayloadEnvelope.FORMAT_JPEG, gifBytes()));
+    }
+
+    @Test
     public void rejectsNonGifDataForGifFormat() {
         byte[] notGif = "PNG....".getBytes(StandardCharsets.US_ASCII);
         assertThrows(IllegalArgumentException.class,
