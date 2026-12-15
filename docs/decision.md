@@ -127,6 +127,12 @@ If a legitimate animated source is found later, it plugs in as a new format bran
 First legitimate provider landed: MusicBrainz search (strict title/artist/album verification, retries on their frequent "server busy" errors) plus Cover Art Archive front covers, fetched in the background, cached encrypted, and rendered as static artwork. Verified with Timeless by The Weeknd via BitChord: provider published, lockscreen applied it, shade stayed stock. One coverage gap seen live: a release with no front image falls back to synthetic, as designed.
 
 Procedural motion is on top of that: static covers render through a custom drawable that slowly zooms (1.0 to 1.18) and pans on a twelve-second reverse cycle. Verified moving on the lockscreen, restored to stock in the shade. It is our motion over a still image, and the UI/docs say so. Genuine animated artwork remains deferred until a legitimate source exists.
+
+## 2026-12-15: playback-state-aware animation (M8)
+
+The bridge bundle now carries the current playing flag from the listener snapshot. The hook caches it from each fetch and combines it with the surface policy: animation runs only when the surface allows artwork and playback is active. Pausing freezes the current frame (artwork stays, motion stops); resuming restarts it. Verified on device for both bundled GIF and procedural covers, across Morphe and BitChord sessions.
+
+Known limitation, accepted for now: state changes (pause, shade toggle) are learned by the hook on the next artwork bind or lock-state change, because the bridge is pull-based. A push callback from companion to hook would make effects immediate, at the cost of a second Binder interface and lifecycle complexity. Revisit if the delay becomes a visible problem in normal use. The shade toggle-on path was verified visually (animation in shade when enabled, static when disabled).
 - Surface policy cannot rely on artwork binds alone. Lock/unlock transitions happen without a fresh bind, so the hook also re-evaluates on `attachPlayer` and on keyguard lock-state changes (`addKeyguardLockedStateListener`). Verified flow: lockscreen animates, unlocking restores stock in the shade, relocking animates again. The shade toggle (opt-in animation in the shade) is implemented; its on-device toggle-on check is still pending.
 
 ## Direction note: whole-lockscreen presentation is the goal eventually
