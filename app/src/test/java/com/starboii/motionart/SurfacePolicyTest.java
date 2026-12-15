@@ -20,6 +20,15 @@ public class SurfacePolicyTest {
     }
 
     @Test
+    public void animationRequiresPlayingOnAllowedSurface() {
+        assertTrue(SurfacePolicy.shouldAnimate(true, false, true));   // lockscreen playing
+        assertFalse(SurfacePolicy.shouldAnimate(true, false, false)); // lockscreen paused
+        assertTrue(SurfacePolicy.shouldAnimate(false, true, true));   // shade opted-in playing
+        assertFalse(SurfacePolicy.shouldAnimate(false, true, false)); // shade opted-in paused
+        assertFalse(SurfacePolicy.shouldAnimate(false, false, true)); // shade default
+    }
+
+    @Test
     public void detectsOurAnimatedDrawables() {
         Object ours = new Object();
         Object other = new Object();

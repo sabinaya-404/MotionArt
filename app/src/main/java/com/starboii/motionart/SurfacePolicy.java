@@ -16,6 +16,11 @@ final class SurfacePolicy {
         return deviceLocked || shadeEnabled;
     }
 
+    /** Animation runs only on an allowed surface while playback is active. */
+    static boolean shouldAnimate(boolean deviceLocked, boolean shadeEnabled, boolean playing) {
+        return playing && shouldApply(deviceLocked, shadeEnabled);
+    }
+
     /** True when the view currently shows one of our animated drawables. */
     static boolean isAppliedDrawable(Object current, Object first, Object second) {
         return current != null && (current == first || current == second);
