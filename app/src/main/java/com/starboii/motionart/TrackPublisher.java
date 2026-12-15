@@ -4,6 +4,8 @@ import android.content.Context;
 import android.util.Log;
 
 import java.io.InputStream;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 /**
  * Publishes artwork for a detected track into the bridge payload slot.
@@ -20,6 +22,13 @@ final class TrackPublisher {
     private final ArtworkCache cache;
     private final GenerationCounter counter;
     private String lastPublishedKey;
+    private String providerAttemptedKey;
+
+    private final ExecutorService providerExecutor = Executors.newSingleThreadExecutor(r -> {
+        Thread t = new Thread(r, "MotionArtProvider");
+        t.setDaemon(true);
+        return t;
+    });
 
     TrackPublisher(Context context, ArtworkCache cache, GenerationCounter counter) {
         this.context = context;
@@ -50,5 +59,32 @@ final class TrackPublisher {
         lastPublishedKey = identity.trackKey;
         Log.i(TAG, "published track key=" + identity.trackKey + " gen=" + generation
                 + " fromCache=" + (cached != null) + " stored=" + stored);
+        if (cached == null) {
+            scheduleProviderFetch(identity);
+        }
+    }
+
+    private void scheduleProviderFetch(TrackIdentity identity) {
+        if (identity.trackKey.equals(providerAttemptedKey)) return;
+        providerAttemptedKey = identity.trackKey;
+        providerExecutor.execute(() -> {
+            try {
+                byte[] jpeg = CoverArtProvider.fetchFrontCoverJpeg(identity);
+                if (jpeg == null) {
+                    Log.i(TAG, "provider: no verified cover for key=" + identity.trackKey);
+                    return;
+                }
+                long generation = counter.next();
+                PayloadEnvelope env = PayloadEnvelope.create(
+                        generation, identity.trackKey, PayloadEnvelope.FORMAT_JPEG, jpeg);
+                cache.put(env);
+                boolean stored = LatestArtwork.put(env);
+                Log.i(TAG, "provider artwork published key=" + identity.trackKey
+                        + " gen=" + generation + " bytes=" + jpeg.length
+                        + " stored=" + stored);
+            } catch (Throwable t) {
+                Log.w(TAG, "provider fetch failed key=" + identity.trackKey, t);
+            }
+        });
     }
 }

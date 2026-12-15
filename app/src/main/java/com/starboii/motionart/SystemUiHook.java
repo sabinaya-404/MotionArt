@@ -6,7 +6,10 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.ServiceConnection;
 import android.content.res.Resources;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
 import android.graphics.drawable.Animatable;
+import android.graphics.drawable.BitmapDrawable;
 import android.graphics.drawable.Drawable;
 import android.os.Bundle;
 import android.os.IBinder;
@@ -47,7 +50,7 @@ final class SystemUiHook {
     private static volatile GifDrawable synthetic;
     private static volatile IMotionArtBridge bridge;
     private static volatile boolean bindRequested;
-    private static volatile GifDrawable ipcDrawable;
+    private static volatile Drawable ipcDrawable;
     private static volatile long ipcGeneration = -1;
 
     private static final GenerationGuard fetchGuard = new GenerationGuard();
@@ -167,14 +170,14 @@ final class SystemUiHook {
 
         // Show what we already have now; a background fetch upgrades it
         // on the next bind or as soon as the fetch completes (posted).
-        GifDrawable anim = ipcDrawable != null ? ipcDrawable : syntheticFor(hostContext);
+        Drawable anim = ipcDrawable != null ? ipcDrawable : syntheticFor(hostContext);
         String source = ipcDrawable != null ? "ipc gen=" + ipcGeneration : "bundled";
         if (anim != null) {
             applyDrawable(albumView, anim, source);
         }
     }
 
-    private static void applyDrawable(ImageView albumView, GifDrawable anim, String source) {
+    private static void applyDrawable(ImageView albumView, Drawable anim, String source) {
         if (needsSwap(albumView.getDrawable(), anim)) {
             synchronized (ORIGINALS) {
                 if (!ORIGINALS.containsKey(albumView)) {
@@ -200,11 +203,11 @@ final class SystemUiHook {
                 if (fetched == null) return;
                 lastShadeEnabled = fetched.shadeEnabled;
                 PayloadEnvelope env = fetched.envelope;
-                GifDrawable anim;
+                Drawable anim;
                 if (env.generation == ipcGeneration && ipcDrawable != null) {
                     anim = ipcDrawable;
                 } else if (fetchGuard.tryAccept(env.generation)) {
-                    anim = new GifDrawable(env.data);
+                    anim = decodePayload(env);
                     checkDecodedBounds(anim);
                     ipcDrawable = anim;
                     ipcGeneration = env.generation;
@@ -232,10 +235,37 @@ final class SystemUiHook {
         });
     }
 
-    private static void checkDecodedBounds(GifDrawable gif) {
-        int w = gif.getIntrinsicWidth();
-        int h = gif.getIntrinsicHeight();
-        int frames = gif.getNumberOfFrames();
+    private static Drawable decodePayload(PayloadEnvelope env) throws Exception {
+        if (PayloadEnvelope.FORMAT_JPEG.equals(env.format)) {
+            // Bounds first: never allocate a bitmap whose declared size is
+            // already over the cap.
+            BitmapFactory.Options bounds = new BitmapFactory.Options();
+            bounds.inJustDecodeBounds = true;
+            BitmapFactory.decodeByteArray(env.data, 0, env.data.length, bounds);
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0
+                    || bounds.outWidth > MAX_DECODED_DIMENSION
+                    || bounds.outHeight > MAX_DECODED_DIMENSION) {
+                throw new IllegalArgumentException("jpeg out of bounds: "
+                        + bounds.outWidth + "x" + bounds.outHeight);
+            }
+            BitmapFactory.Options opts = new BitmapFactory.Options();
+            Bitmap bitmap = BitmapFactory.decodeByteArray(env.data, 0, env.data.length, opts);
+            if (bitmap == null) throw new IllegalArgumentException("jpeg decode failed");
+            return new BitmapDrawable(resourcesForDecode(), bitmap);
+        }
+        return new GifDrawable(env.data);
+    }
+
+    private static Resources resourcesForDecode() {
+        ImageView view = lastAlbumView != null ? lastAlbumView.get() : null;
+        return view != null ? view.getResources() : Resources.getSystem();
+    }
+
+    private static void checkDecodedBounds(Drawable drawable) {
+        int w = drawable.getIntrinsicWidth();
+        int h = drawable.getIntrinsicHeight();
+        int frames = drawable instanceof GifDrawable
+                ? ((GifDrawable) drawable).getNumberOfFrames() : 1;
         if (w <= 0 || h <= 0 || w > MAX_DECODED_DIMENSION || h > MAX_DECODED_DIMENSION
                 || frames > MAX_DECODED_FRAMES) {
             throw new IllegalArgumentException(
