@@ -9,7 +9,6 @@ import android.content.res.Resources;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.drawable.Animatable;
-import android.graphics.drawable.BitmapDrawable;
 import android.graphics.drawable.Drawable;
 import android.os.Bundle;
 import android.os.IBinder;
@@ -251,14 +250,9 @@ final class SystemUiHook {
             BitmapFactory.Options opts = new BitmapFactory.Options();
             Bitmap bitmap = BitmapFactory.decodeByteArray(env.data, 0, env.data.length, opts);
             if (bitmap == null) throw new IllegalArgumentException("jpeg decode failed");
-            return new BitmapDrawable(resourcesForDecode(), bitmap);
+            return new ProceduralMotionDrawable(bitmap);
         }
         return new GifDrawable(env.data);
-    }
-
-    private static Resources resourcesForDecode() {
-        ImageView view = lastAlbumView != null ? lastAlbumView.get() : null;
-        return view != null ? view.getResources() : Resources.getSystem();
     }
 
     private static void checkDecodedBounds(Drawable drawable) {
