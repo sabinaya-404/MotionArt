@@ -61,6 +61,13 @@
         android:text="Animate in notification shade" />
 
     <TextView
+        android:id="@+id/hookHealthText"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="16dp"
+        android:textSize="14sp" />
+
+    <TextView
         android:id="@+id/statusText"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"

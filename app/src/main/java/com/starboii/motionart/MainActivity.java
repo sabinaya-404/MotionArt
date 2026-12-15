@@ -19,12 +19,18 @@ public class MainActivity extends Activity {
 
     private ArtworkCache cache;
     private TextView listenerStatus;
+    private TextView hookHealth;
     private GenerationCounter generationCounter;
 
     @Override
     protected void onResume() {
         super.onResume();
         refreshListenerStatus();
+        refreshHookHealth();
+    }
+
+    private void refreshHookHealth() {
+        if (hookHealth != null) hookHealth.setText(HookHealthReader.snapshotText());
     }
 
     private void refreshListenerStatus() {
@@ -60,6 +66,8 @@ public class MainActivity extends Activity {
                 new PrefsGenerationStore(generationPrefs, KEY_GENERATION));
 
         TextView status = findViewById(R.id.statusText);
+        hookHealth = findViewById(R.id.hookHealthText);
+        HookHealthReader.start(this::refreshHookHealth);
         listenerStatus = findViewById(R.id.listenerStatusText);
         Button autostart = findViewById(R.id.autostartButton);
         autostart.setOnClickListener(v -> {
