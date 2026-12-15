@@ -94,6 +94,7 @@ Priorities: MUST = v1 fails without it; SHOULD = important, not a blocker; COULD
 | FR-026 | MotionArt shall recover safely from SystemUI recreation: after restart, it re-establishes state from current playback rather than assuming prior state, and never crashes or loops on startup. | MUST | On-device test (kill/restart SystemUI repeatedly) |
 | FR-047 | On the lock screen surface, MotionArt shall animate artwork by default whenever FR-021 applies. No user toggle gates lockscreen animation in v1. | MUST | On-device test (locked device, track playing) |
 | FR-048 | On the notification shade surface, MotionArt shall keep stock static artwork by default. The companion shall offer a toggle (default off); when the user enables it, shade artwork animates like the lockscreen. Disabling shade animation, or moving from lockscreen to shade with it off, shall restore the stock drawable and stop our animation on the shared player view. | MUST | On-device test (shade with toggle off and on) |
+| FR-049 | For v1, motion on static artwork shall be procedural (renderer-generated zoom/pan of the still image), not artist animated artwork. Genuine animated sources are deferred until a legitimate provider is identified (see `docs/decision.md`, 2026-12-15). | MUST | On-device test (static cover shows procedural motion on lockscreen) |
 
 ### 4.5 Companion application
 
