@@ -1,0 +1,25 @@
+package com.starboii.motionart;
+
+/** Pure math for procedural zoom/pan over a static cover. */
+final class ProceduralMotionMath {
+
+    static final float MAX_ZOOM = 1.18f;
+
+    private ProceduralMotionMath() {
+    }
+
+    static float clamp01(float progress) {
+        if (progress < 0f) return 0f;
+        if (progress > 1f) return 1f;
+        return progress;
+    }
+
+    static float scaleFor(float progress) {
+        return 1f + (MAX_ZOOM - 1f) * clamp01(progress);
+    }
+
+    /** Horizontal drift as a fraction of width: -0.5 (start) to +0.5 (end). */
+    static float panFractionFor(float progress) {
+        return clamp01(progress) - 0.5f;
+    }
+}
