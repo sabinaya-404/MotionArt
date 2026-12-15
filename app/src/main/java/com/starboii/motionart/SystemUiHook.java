@@ -67,7 +67,6 @@ final class SystemUiHook {
     private static volatile boolean fetchInFlight;
     private static volatile boolean lastShadeEnabled;
     private static volatile boolean lastPlaying;
-    private static volatile XposedInterface xposedRef;
     private static volatile String lastAppliedSource;
     private static volatile long lastAppliedGeneration = -1;
     private static volatile long lastAppliedAtMs;
@@ -102,7 +101,6 @@ final class SystemUiHook {
     }
 
     static boolean install(ClassLoader cl, XposedInterface xposed) {
-        xposedRef = xposed;
         try {
             Class<?> panelCls = Reflect.findClass(PANEL, cl);
             Class<?> dataCls = Reflect.findClass(MEDIA_DATA, cl);
@@ -365,29 +363,26 @@ final class SystemUiHook {
         }
     }
 
-    /** Writes health snapshot to remote prefs, only when something changed. */
+    /** Pushes a health snapshot to the companion bridge, only on change. */
     private static void writeHealth() {
-        XposedInterface x = xposedRef;
-        if (x == null) return;
-        try {
-            int failures = FailureGuard.failureCount("artwork-swap");
-            boolean disabled = FailureGuard.isDisabled("artwork-swap");
-            String signature = lastAppliedSource + "|" + lastAppliedGeneration
-                    + "|" + failures + "|" + disabled;
-            if (signature.equals(lastHealthSignature)) return;
-            lastHealthSignature = signature;
-            x.getRemotePreferences(HookHealth.GROUP).edit()
-                    .putBoolean(HookHealth.KEY_INSTALLED, true)
-                    .putString(HookHealth.KEY_LAST_SOURCE,
-                            lastAppliedSource == null ? "" : lastAppliedSource)
-                    .putLong(HookHealth.KEY_LAST_GENERATION, lastAppliedGeneration)
-                    .putLong(HookHealth.KEY_LAST_APPLIED_AT, lastAppliedAtMs)
-                    .putInt(HookHealth.KEY_FAILURES, failures)
-                    .putBoolean(HookHealth.KEY_DISABLED, disabled)
-                    .apply();
-        } catch (Throwable t) {
-            Diag.failureOnce("health-write", "remote prefs write", t);
-        }
+        IMotionArtBridge local = bridge;
+        if (local == null) return; // retry on the next event once connected
+        int failures = FailureGuard.failureCount("artwork-swap");
+        boolean disabled = FailureGuard.isDisabled("artwork-swap");
+        String signature = lastAppliedSource + "|" + lastAppliedGeneration
+                + "|" + failures + "|" + disabled;
+        if (signature.equals(lastHealthSignature)) return;
+        lastHealthSignature = signature;
+        String source = lastAppliedSource == null ? "" : lastAppliedSource;
+        long generation = lastAppliedGeneration;
+        long appliedAt = lastAppliedAtMs;
+        FETCH_EXECUTOR.execute(() -> {
+            try {
+                local.reportHealth(source, generation, appliedAt, failures, disabled);
+            } catch (Throwable t) {
+                Diag.failureOnce("health-write", "bridge reportHealth", t);
+            }
+        });
     }
 
     private static boolean isDeviceLocked(Context context) {

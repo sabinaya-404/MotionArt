@@ -7,7 +7,6 @@ import java.util.Locale;
 /** Shared keys and formatting for hook health data in remote preferences. */
 final class HookHealth {
 
-    static final String GROUP = "diagnostics";
     static final String KEY_INSTALLED = "hook_installed";
     static final String KEY_LAST_SOURCE = "last_source";
     static final String KEY_LAST_GENERATION = "last_generation";

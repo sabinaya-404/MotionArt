@@ -67,7 +67,7 @@ public class MainActivity extends Activity {
 
         TextView status = findViewById(R.id.statusText);
         hookHealth = findViewById(R.id.hookHealthText);
-        HookHealthReader.start(this::refreshHookHealth);
+        HookHealthReader.start(this);
         listenerStatus = findViewById(R.id.listenerStatusText);
         Button autostart = findViewById(R.id.autostartButton);
         autostart.setOnClickListener(v -> {

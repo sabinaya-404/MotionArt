@@ -33,6 +33,7 @@ public class BridgeService extends Service {
 
     private static final String PREFS = "bridge_proof";
     private static final String PREF_SHADE_ENABLED = "shade_enabled";
+    private static final String HEALTH_PREFS = "hook_health";
 
     private static final String SYSTEMUI_PACKAGE = "com.android.systemui";
 
@@ -50,6 +51,23 @@ public class BridgeService extends Service {
                 pendingClose = null;
                 if (toClose != null) toClose.close();
             }
+        }
+
+        @Override
+        public void reportHealth(String source, long generation, long appliedAtMs,
+                                 int failures, boolean disabled) {
+            if (!isSystemUiCaller()) {
+                Log.w("MotionArt", "health report rejected for non-SystemUI caller");
+                return;
+            }
+            getSharedPreferences(HEALTH_PREFS, MODE_PRIVATE).edit()
+                    .putBoolean(HookHealth.KEY_INSTALLED, true)
+                    .putString(HookHealth.KEY_LAST_SOURCE, source == null ? "" : source)
+                    .putLong(HookHealth.KEY_LAST_GENERATION, generation)
+                    .putLong(HookHealth.KEY_LAST_APPLIED_AT, appliedAtMs)
+                    .putInt(HookHealth.KEY_FAILURES, failures)
+                    .putBoolean(HookHealth.KEY_DISABLED, disabled)
+                    .apply();
         }
 
         @Override
