@@ -20,6 +20,11 @@ final class FailureGuard {
         return DISABLED.contains(hook);
     }
 
+    static int failureCount(String hook) {
+        AtomicInteger count = FAILURES.get(hook);
+        return count == null ? 0 : count.get();
+    }
+
     /** Returns true only for the call that trips the breaker. */
     static boolean recordFailure(String hook) {
         if (DISABLED.contains(hook)) return false;

@@ -1,5 +1,6 @@
 package com.starboii.motionart;
 
+import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
@@ -38,6 +39,16 @@ public class FailureGuardTest {
         }
         assertFalse(FailureGuard.recordFailure("hook-a"));
         assertTrue(FailureGuard.isDisabled("hook-a"));
+    }
+
+    @Test
+    public void failureCountTracksAndResets() {
+        assertEquals(0, FailureGuard.failureCount("hook-a"));
+        FailureGuard.recordFailure("hook-a");
+        FailureGuard.recordFailure("hook-a");
+        assertEquals(2, FailureGuard.failureCount("hook-a"));
+        FailureGuard.resetForTest();
+        assertEquals(0, FailureGuard.failureCount("hook-a"));
     }
 
     @Test

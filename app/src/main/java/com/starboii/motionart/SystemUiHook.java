@@ -67,6 +67,11 @@ final class SystemUiHook {
     private static volatile boolean fetchInFlight;
     private static volatile boolean lastShadeEnabled;
     private static volatile boolean lastPlaying;
+    private static volatile XposedInterface xposedRef;
+    private static volatile String lastAppliedSource;
+    private static volatile long lastAppliedGeneration = -1;
+    private static volatile long lastAppliedAtMs;
+    private static volatile String lastHealthSignature = "";
     private static volatile WeakReference<ImageView> lastAlbumView;
     private static volatile WeakReference<Object> lastHolder;
     private static volatile boolean keyguardListenerRegistered;
@@ -97,6 +102,7 @@ final class SystemUiHook {
     }
 
     static boolean install(ClassLoader cl, XposedInterface xposed) {
+        xposedRef = xposed;
         try {
             Class<?> panelCls = Reflect.findClass(PANEL, cl);
             Class<?> dataCls = Reflect.findClass(MEDIA_DATA, cl);
@@ -112,6 +118,7 @@ final class SystemUiHook {
                     } catch (Throwable t) {
                         Reflect.onRuntimeFailure("artwork-swap",
                                 "callback setArtwork, after: apply artwork", t);
+                        writeHealth();
                     }
                 }
                 return result;
@@ -120,6 +127,7 @@ final class SystemUiHook {
             Diag.ok("artwork-swap",
                     "target=" + PANEL + "#setArtwork("
                             + MEDIA_DATA + ", " + MEDIA_HOLDER + ") mode=bridge-pull");
+            writeHealth();
 
             // Surface switches (lockscreen <-> shade) can happen without a
             // fresh setArtwork bind; attachPlayer is the re-apply trigger.
@@ -173,14 +181,15 @@ final class SystemUiHook {
         // on the next bind or as soon as the fetch completes (posted).
         Drawable anim = ipcDrawable != null ? ipcDrawable : syntheticFor(hostContext);
         String source = ipcDrawable != null ? "ipc gen=" + ipcGeneration : "bundled";
+        long appliedGen = ipcDrawable != null ? ipcGeneration : -1;
         if (anim != null) {
             boolean animate = SurfacePolicy.shouldAnimate(locked, lastShadeEnabled, lastPlaying);
-            applyDrawable(albumView, anim, source, animate);
+            applyDrawable(albumView, anim, source, appliedGen, animate);
         }
     }
 
     private static void applyDrawable(ImageView albumView, Drawable anim, String source,
-                                      boolean animate) {
+                                      long generation, boolean animate) {
         if (needsSwap(albumView.getDrawable(), anim)) {
             synchronized (ORIGINALS) {
                 if (!ORIGINALS.containsKey(albumView)) {
@@ -189,6 +198,10 @@ final class SystemUiHook {
             }
             albumView.setImageDrawable(anim);
             Diag.log("artwork applied from " + source);
+            lastAppliedSource = source.startsWith("ipc") ? "ipc" : "bundled";
+            lastAppliedGeneration = generation;
+            lastAppliedAtMs = System.currentTimeMillis();
+            writeHealth();
         }
         shadeBlockLogged = false;
         if (anim instanceof Animatable) {
@@ -231,7 +244,7 @@ final class SystemUiHook {
                         if (SurfacePolicy.shouldApply(lockedNow, lastShadeEnabled)) {
                             boolean animate = SurfacePolicy.shouldAnimate(
                                     lockedNow, lastShadeEnabled, lastPlaying);
-                            applyDrawable(view, anim, source, animate);
+                            applyDrawable(view, anim, source, env.generation, animate);
                         } else {
                             restoreStock(view);
                         }
@@ -349,6 +362,31 @@ final class SystemUiHook {
             Diag.log("keyguard lock-state listener registered");
         } catch (Throwable t) {
             Reflect.onRuntimeFailure("keyguard-state", "register lock state listener", t);
+        }
+    }
+
+    /** Writes health snapshot to remote prefs, only when something changed. */
+    private static void writeHealth() {
+        XposedInterface x = xposedRef;
+        if (x == null) return;
+        try {
+            int failures = FailureGuard.failureCount("artwork-swap");
+            boolean disabled = FailureGuard.isDisabled("artwork-swap");
+            String signature = lastAppliedSource + "|" + lastAppliedGeneration
+                    + "|" + failures + "|" + disabled;
+            if (signature.equals(lastHealthSignature)) return;
+            lastHealthSignature = signature;
+            x.getRemotePreferences(HookHealth.GROUP).edit()
+                    .putBoolean(HookHealth.KEY_INSTALLED, true)
+                    .putString(HookHealth.KEY_LAST_SOURCE,
+                            lastAppliedSource == null ? "" : lastAppliedSource)
+                    .putLong(HookHealth.KEY_LAST_GENERATION, lastAppliedGeneration)
+                    .putLong(HookHealth.KEY_LAST_APPLIED_AT, lastAppliedAtMs)
+                    .putInt(HookHealth.KEY_FAILURES, failures)
+                    .putBoolean(HookHealth.KEY_DISABLED, disabled)
+                    .apply();
+        } catch (Throwable t) {
+            Diag.failureOnce("health-write", "remote prefs write", t);
         }
     }
 
