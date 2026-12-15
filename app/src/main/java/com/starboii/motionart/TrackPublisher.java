@@ -59,7 +59,9 @@ final class TrackPublisher {
         lastPublishedKey = identity.trackKey;
         Log.i(TAG, "published track key=" + identity.trackKey + " gen=" + generation
                 + " fromCache=" + (cached != null) + " stored=" + stored);
-        if (cached == null) {
+        if (cached == null || !PayloadEnvelope.FORMAT_JPEG.equals(cached.format)) {
+            // No entry yet, or the entry is the synthetic GIF placeholder:
+            // a real cover may still be waiting upstream.
             scheduleProviderFetch(identity);
         }
     }
