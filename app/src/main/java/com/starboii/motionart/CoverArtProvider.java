@@ -1,6 +1,7 @@
 package com.starboii.motionart;
 
 import android.net.Uri;
+import android.util.Log;
 
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
@@ -35,16 +36,34 @@ final class CoverArtProvider {
 
     /** Returns JPEG bytes for the track's front cover, or null when none verified. */
     static byte[] fetchFrontCoverJpeg(TrackIdentity identity) throws Exception {
-        String json = searchRecordings(identity);
-        if (json == null) return null;
+        String json = null;
+        // MusicBrainz search regularly answers {"error": "server busy"};
+        // back off and retry instead of treating it as "no match".
+        for (int attempt = 0; attempt < 3; attempt++) {
+            json = searchRecordings(identity);
+            if (json != null && !json.contains("\"error\"")) break;
+            Log.i("MotionArt", "provider: musicbrainz busy (attempt " + (attempt + 1) + ")");
+            if (attempt < 2) Thread.sleep(2000L * (attempt + 1));
+        }
+        if (json == null || json.contains("\"error\"")) {
+            Log.i("MotionArt", "provider: search unavailable for key=" + identity.trackKey);
+            return null;
+        }
         List<MusicBrainzParser.Candidate> candidates =
                 MusicBrainzParser.parseRecordingSearch(json);
         MusicBrainzParser.ReleaseRef release =
                 MusicBrainzParser.selectRelease(candidates, identity);
-        if (release == null) return null;
+        if (release == null) {
+            Log.i("MotionArt", "provider: no matching release for key=" + identity.trackKey);
+            return null;
+        }
         String url = "https://coverartarchive.org/release/" + release.id() + "/front-500";
         byte[] image = getBytes(url);
-        return isJpeg(image) ? image : null;
+        if (!isJpeg(image)) {
+            Log.i("MotionArt", "provider: cover image unavailable for release " + release.id());
+            return null;
+        }
+        return image;
     }
 
     private static String searchRecordings(TrackIdentity identity) throws Exception {
