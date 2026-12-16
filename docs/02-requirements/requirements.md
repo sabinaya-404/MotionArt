@@ -45,7 +45,7 @@ MotionArt shows matching animated music artwork inside the native HyperOS lock-s
 
 ## 4. Functional requirements
 
-Priorities: MUST = v1 fails without it; SHOULD = important, not a blocker; COULD = optional; DEFERRED = explicitly outside this phase. Every requirement lists its primary verification method (see §7 for method meanings). No test has been run yet; this column is a plan, not a result.
+Priorities: MUST = v1 fails without it; SHOULD = important, not a blocker; COULD = optional; DEFERRED = explicitly outside this phase. Every requirement lists its primary verification method (see §7 for method meanings). Unit tests cover the pure logic layers and run in CI-less local builds (`:app:testDebugUnitTest`); Android-boundary behaviour is verified manually on the target device and recorded in `docs/decision.md`. Manual results are labelled as such wherever they appear.
 
 ### 4.1 Playback detection
 

@@ -21,5 +21,6 @@ No source code from the following projects is included in this project.
 They were studied for behaviour and ideas only: BitChord (GPL-3.0),
 HyperMusicCover Enhanced (AGPL-3.0), and HyperCanvas (AGPL-3.0).
 
-The synthetic animated GIF under app/src/main/res/raw/ was generated
-locally for testing.
+No artwork assets are bundled. Cover art is fetched at runtime from
+the sources recorded in docs/03-architecture/provider-terms.md and
+cached encrypted on-device.
