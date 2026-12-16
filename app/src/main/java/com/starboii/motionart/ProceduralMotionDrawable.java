@@ -13,12 +13,12 @@ import android.graphics.drawable.Animatable;
 
 /**
  * Draws a static bitmap with a slow procedural zoom/pan (Ken Burns style):
- * zoom 1.0 to 1.18 over twelve seconds, easing back in reverse. This is
+ * zoom 1.0 to 1.18 over seven seconds, easing back in reverse. This is
  * our generated motion over a still cover, not artist animation.
  */
 final class ProceduralMotionDrawable extends Drawable implements Animatable {
 
-    private static final long CYCLE_MS = 12_000;
+    private static final long CYCLE_MS = 7_000;
 
     private final Bitmap bitmap;
     private final Paint paint = new Paint(Paint.FILTER_BITMAP_FLAG);
