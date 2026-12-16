@@ -10,6 +10,12 @@ google-services.json
 *.p12
 *.pfx
 *.key
+.env
+.env.*
+*.pem
+*.p12
+*.pfx
+*.key
 app/build/
 build/
 captures/
