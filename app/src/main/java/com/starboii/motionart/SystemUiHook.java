@@ -220,6 +220,12 @@ final class SystemUiHook {
 
     private static void applyDrawable(ImageView albumView, Drawable anim, String source,
                                       long generation, boolean animate) {
+        if (!isMainThread(albumView)) {
+            // ValueAnimator-based drawables refuse to start off a Looper
+            // thread; attach/lock callbacks can arrive on Binder threads.
+            albumView.post(() -> applyDrawable(albumView, anim, source, generation, animate));
+            return;
+        }
         if (needsSwap(albumView.getDrawable(), anim)) {
             synchronized (ORIGINALS) {
                 Drawable current = albumView.getDrawable();
@@ -405,6 +411,11 @@ final class SystemUiHook {
             shadeBlockLogged = true;
             Diag.log("surface policy: shade animation off, keeping stock");
         }
+    }
+
+    private static boolean isMainThread(ImageView view) {
+        return view.getHandler() == null
+                || view.getHandler().getLooper() == Looper.myLooper();
     }
 
     private static Animatable ifAnimatable(Drawable d) {
