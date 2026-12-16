@@ -68,7 +68,7 @@ Priorities: MUST = v1 fails without it; SHOULD = important, not a blocker; COULD
 | FR-010 | MotionArt shall support synthetic artwork: locally supplied animated artwork with known metadata, usable end-to-end (discovery, validation, cache, display) without network access. | MUST | On-device test in offline/synthetic mode |
 | FR-011 | MotionArt shall fall back to stock artwork whenever no valid animated candidate exists, validation fails, retrieval fails, or the candidate format cannot be rendered. Fallback is a normal path, not an error state. | MUST | On-device test; failure injection |
 | FR-012 | MotionArt shall validate candidate format and bounds (decodable animated image within configured size limits, limits TBD per §5) before transfer to SystemUI. Oversized or undecodable candidates are rejected in the companion, never inside SystemUI. | MUST | Unit test; failure injection |
-| FR-013 | MotionArt shall not fetch artwork whose provider terms prohibit the intended retrieval or caching. A provider becomes usable only after its terms are recorded as permitting download, local caching, and display (see §10, Q4). Until then, synthetic artwork is the only source. | MUST | Static inspection of provider-terms record |
+| FR-013 | MotionArt shall not fetch artwork whose provider terms prohibit the intended retrieval or caching. A provider becomes usable only after its terms are recorded as permitting download, local caching, and display (see `docs/03-architecture/provider-terms.md`). Cover Art Archive (static) is recorded and adopted; animated sources remain unadopted. | MUST | Static inspection of provider-terms record |
 
 ### 4.3 SystemUI integration
 
@@ -134,7 +134,7 @@ Priorities: MUST = v1 fails without it; SHOULD = important, not a blocker; COULD
 | FR-043 | MP4/HLS video artwork rendering. The approved experiment is native animated images (GIF/WebP); video is a separate, later decision. | DEFERRED |
 | FR-044 | Support for HyperOS versions other than the target build. | DEFERRED |
 | FR-045 | Verified support claims for specific additional players (Spotify, BitChord, others). Detection is generic (FR-001); per-player verification is later work. | DEFERRED |
-| FR-046 | Real provider integrations. The provider abstraction (FR-007) is MUST; populating it with a network provider waits for the terms gate (FR-013, Q4). | DEFERRED |
+| FR-046 | Static network provider (Cover Art Archive via MusicBrainz) implemented under FR-013's recorded terms. Genuine animated provider integrations remain DEFERRED until a legitimate source is recorded. | MUST (static); animated DEFERRED | On-device test (real cover applied) |
 
 ## 5. Non-functional requirements
 
@@ -237,7 +237,7 @@ None of these blocks writing the SRS. Blocking status is noted where a milestone
 - Q1. **IPC mechanism** between companion and SystemUI (Binder payloads, SharedMemory, provider stream, or other), including SELinux behaviour on target. Blocks end-to-end milestones after the synthetic in-process proof; the spike is the intended resolution. (Dependency D2.)
 - Q2. **Cache limits:** maximum total size, per-entry cap, entry expiry period, and any count cap. Deferred by owner direction until cache architecture is understood.
 - Q3. **Paused-animation configurability.** Default behaviour is implemented (freeze frame, Milestone 8, verified on device). Still open: whether pause behaviour becomes a user setting in v1.
-- Q4. **Legitimate provider availability and terms.** Whether any animated-artwork source permits download + local encrypted caching + display. Blocks FR-046 only.
+- Q4. **Legitimate animated-artwork availability and terms.** Static covers are resolved and recorded (`docs/03-architecture/provider-terms.md`). Still open: whether any animated-artwork source permits download + local encrypted caching + display. Blocks only animated provider work.
 - Q5. **Numeric quality thresholds:** added lock-screen latency budget, SystemUI memory budget, CPU/battery budget, artwork-ready latency. To be set from measured baselines, not invented.
 - Q6. **LSPosed activation/recovery expectations on target:** confirm availability (D1), and define the supported disable/re-enable path the user follows if SystemUI misbehaves (beyond FR-017/FR-030).
 - Q7. **Track-key definition** (which metadata fields, normalization rules) needed by FR-002/FR-008 implementation. Architecture-phase detail; the requirement is only that identity be stable and verifiable.
@@ -245,4 +245,4 @@ None of these blocks writing the SRS. Blocking status is noted where a milestone
 
 ## 12. Deferred features register
 
-For the avoidance of scope creep, the following are DEFERRED in v1 and require a charter/SRS amendment to enter scope: immersive presentation (FR-042), MP4/HLS rendering (FR-043), other HyperOS versions (FR-044), per-player verified support claims (FR-045), real network providers (FR-046), artwork export/library features, accounts, backend/sync (charter §8).
+For the avoidance of scope creep, the following are DEFERRED in v1 and require a charter/SRS amendment to enter scope: immersive presentation (FR-042), MP4/HLS rendering (FR-043), other HyperOS versions (FR-044), per-player verified support claims (FR-045), genuine animated providers (FR-046 animated part), artwork export/library features, accounts, backend/sync (charter §8).
