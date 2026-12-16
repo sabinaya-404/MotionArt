@@ -29,6 +29,17 @@ public class SurfacePolicyTest {
     }
 
     @Test
+    public void capturesOriginalOnlyWhenStockIsShowing() {
+        Object ours = new Object();
+        Object other = new Object();
+        Object stock = new Object();
+        assertTrue(SurfacePolicy.shouldCaptureOriginal(stock, ours, other));
+        assertTrue(SurfacePolicy.shouldCaptureOriginal(null, ours, other));
+        assertFalse(SurfacePolicy.shouldCaptureOriginal(ours, ours, other));
+        assertFalse(SurfacePolicy.shouldCaptureOriginal(other, ours, other));
+    }
+
+    @Test
     public void detectsOurAnimatedDrawables() {
         Object ours = new Object();
         Object other = new Object();
