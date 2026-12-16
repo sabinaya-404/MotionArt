@@ -53,6 +53,14 @@ final class ProceduralMotionDrawable extends Drawable implements Animatable {
         if (animator != null) animator.pause();
     }
 
+    /** Fully releases the animator when this drawable is discarded. */
+    void release() {
+        if (animator != null) {
+            animator.cancel();
+            animator = null;
+        }
+    }
+
     @Override
     public boolean isRunning() {
         return animator != null && animator.isRunning();

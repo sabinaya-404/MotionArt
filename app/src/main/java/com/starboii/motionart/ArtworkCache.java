@@ -101,6 +101,12 @@ final class ArtworkCache {
         try {
             byte[] encoded = Files.readAllBytes(new File(dir, fileName).toPath());
             PayloadEnvelope env = CacheEntryCodec.decode(encoded, cipher);
+            if (!env.trackKey.equals(trackKey)) {
+                Log.w(TAG, "cache entry track mismatch, deleting: " + fileName);
+                deleteEntry(fileName);
+                persistIndex();
+                return null;
+            }
             index.touch(fileName, now);
             persistIndex();
             return env;

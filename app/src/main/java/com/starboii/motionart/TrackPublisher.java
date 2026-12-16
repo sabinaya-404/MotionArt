@@ -21,7 +21,7 @@ final class TrackPublisher {
     private String lastPublishedKey;
     private String providerAttemptedKey;
 
-    private final ExecutorService providerExecutor = Executors.newSingleThreadExecutor(r -> {
+    private final ExecutorService providerExecutor = Executors.newCachedThreadPool(r -> {
         Thread t = new Thread(r, "MotionArtProvider");
         t.setDaemon(true);
         return t;

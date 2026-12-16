@@ -48,9 +48,11 @@ public class BridgeService extends Service {
             try {
                 return super.onTransact(code, data, reply, flags);
             } finally {
-                SharedMemory toClose = pendingClose;
-                pendingClose = null;
-                if (toClose != null) toClose.close();
+                synchronized (BridgeService.this) {
+                    SharedMemory toClose = pendingClose;
+                    pendingClose = null;
+                    if (toClose != null) toClose.close();
+                }
             }
         }
 
@@ -120,14 +122,19 @@ public class BridgeService extends Service {
         }
     };
 
-    private Bundle shmBundle(PayloadEnvelope env, boolean shadeEnabled, boolean playing,
-                             boolean enabled) throws Exception {
+    private synchronized Bundle shmBundle(PayloadEnvelope env, boolean shadeEnabled,
+                                          boolean playing, boolean enabled) throws Exception {
         SharedMemory shm = SharedMemory.create("motionart-payload", env.data.length);
-        ByteBuffer buffer = shm.map(
-                OsConstants.PROT_READ | OsConstants.PROT_WRITE, 0, env.data.length);
-        buffer.put(env.data);
-        SharedMemory.unmap(buffer);
-        shm.setProtect(OsConstants.PROT_READ);
+        try {
+            ByteBuffer buffer = shm.map(
+                    OsConstants.PROT_READ | OsConstants.PROT_WRITE, 0, env.data.length);
+            buffer.put(env.data);
+            SharedMemory.unmap(buffer);
+            shm.setProtect(OsConstants.PROT_READ);
+        } catch (Exception e) {
+            shm.close();
+            throw e;
+        }
         pendingClose = shm;
         Bundle bundle = new Bundle();
         bundle.putParcelable(KEY_SHM, shm);

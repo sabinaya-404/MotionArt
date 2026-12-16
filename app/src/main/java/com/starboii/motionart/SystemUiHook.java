@@ -274,6 +274,11 @@ final class SystemUiHook {
                         return;
                     }
                 }
+                if (ipcTrackKey != null && !env.trackKey.equals(ipcTrackKey)) {
+                    // New track: generations restart from the companion's
+                    // counter, so stale-guard state must not block them.
+                    fetchGuard.reset();
+                }
                 Drawable anim;
                 if (env.generation == ipcGeneration && ipcDrawable != null) {
                     anim = ipcDrawable;
@@ -281,9 +286,13 @@ final class SystemUiHook {
                     anim = decodePayload(env);
                     checkDecodedBounds(anim);
                     OWNED.add(anim);
+                    Drawable previous = ipcDrawable;
                     ipcDrawable = anim;
                     ipcGeneration = env.generation;
                     ipcTrackKey = env.trackKey;
+                    if (previous instanceof ProceduralMotionDrawable) {
+                        ((ProceduralMotionDrawable) previous).release();
+                    }
                 } else {
                     Diag.log("stale ipc payload ignored gen=" + env.generation);
                     return;
@@ -379,6 +388,9 @@ final class SystemUiHook {
         Drawable current = albumView.getDrawable();
         if (OWNED.contains(current)) {
             stop(ifAnimatable(current));
+            if (current instanceof ProceduralMotionDrawable) {
+                ((ProceduralMotionDrawable) current).release();
+            }
             Drawable original = ORIGINALS.get(albumView);
             if (original != null && current != original) {
                 albumView.setImageDrawable(original);
