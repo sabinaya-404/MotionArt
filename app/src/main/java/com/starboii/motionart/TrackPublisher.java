@@ -64,7 +64,9 @@ final class TrackPublisher {
         scheduleProviderFetch(identity);
     }
 
-    private static final String BAKED = "baked";
+    // Versioned so an encoder/quantizer change re-bakes instead of
+    // replaying older baked output.
+    private static final String BAKED = "baked-v2";
 
     private void publish(PayloadEnvelope payload, String via) {
         long generation = counter.next();
@@ -104,8 +106,10 @@ final class TrackPublisher {
                         generation, identity.trackKey, PayloadEnvelope.FORMAT_GIF, gif);
                 cache.putVariant(env, BAKED);
                 boolean stored = LatestArtwork.put(env);
+                GifHeader.Info info = GifHeader.parse(gif);
                 Log.i(TAG, "baked artwork published key=" + identity.trackKey
                         + " gen=" + generation + " bytes=" + gif.length
+                        + " " + info.width() + "x" + info.height() + " frames=" + info.frames()
                         + " stored=" + stored);
             } catch (Throwable t) {
                 Log.w(TAG, "bake failed key=" + identity.trackKey, t);
