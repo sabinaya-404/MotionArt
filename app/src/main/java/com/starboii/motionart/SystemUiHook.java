@@ -66,6 +66,7 @@ final class SystemUiHook {
             Collections.synchronizedSet(Collections.newSetFromMap(new WeakHashMap<>()));
     private static volatile boolean shadeBlockLogged;
     private static volatile boolean mismatchLogged;
+    private static volatile String lastAnimStateLogged = "";
 
     private static final ExecutorService FETCH_EXECUTOR = Executors.newCachedThreadPool(r -> {
         Thread t = new Thread(r, "MotionArtFetch");
@@ -243,6 +244,11 @@ final class SystemUiHook {
         shadeBlockLogged = false;
         mismatchLogged = false;
         if (anim instanceof Animatable) {
+            String detail = source + " animate=" + animate;
+            if (!detail.equals(lastAnimStateLogged)) {
+                lastAnimStateLogged = detail;
+                Diag.log("animation " + (animate ? "started" : "stopped") + " for " + source);
+            }
             if (animate) {
                 ((Animatable) anim).start();
             } else {
