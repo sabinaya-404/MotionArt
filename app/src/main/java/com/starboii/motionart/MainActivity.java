@@ -9,7 +9,8 @@ import android.widget.Button;
 import android.widget.Switch;
 import android.widget.TextView;
 
-/** Companion screen: setup guidance, detection status, and hook health. */
+/** Companion screen: setup guidance, detection status, surface toggles,
+ *  baked-animation preview, and hook health. */
 public class MainActivity extends Activity {
 
     private static final String PREFS = "bridge_proof";

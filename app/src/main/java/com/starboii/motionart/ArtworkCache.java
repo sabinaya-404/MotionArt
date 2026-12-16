@@ -14,7 +14,8 @@ import java.util.List;
  *
  * Writes go through a temp file plus rename. Reads decrypt and
  * re-validate; any corruption removes the entry and reports a miss.
- * Limits here are starting defaults for the proof phase, not user settings.
+ * Limits here are the current defaults (see {@link #MAX_TOTAL_BYTES} and
+ * {@link #TTL_MS}), not user settings.
  */
 final class ArtworkCache {
 

@@ -13,8 +13,9 @@ import android.graphics.drawable.Animatable;
 
 /**
  * Draws a static bitmap with a slow procedural zoom/pan (Ken Burns style):
- * zoom 1.0 to 1.18 over seven seconds, easing back in reverse. This is
- * our generated motion over a still cover, not artist animation.
+ * zoom from 1.0 to {@link ProceduralMotionMath#MAX_ZOOM} and back over the
+ * cycle in {@link #CYCLE_MS}. This is our generated motion over a still
+ * cover, not artist animation.
  */
 final class ProceduralMotionDrawable extends Drawable implements Animatable {
 
