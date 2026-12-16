@@ -64,9 +64,7 @@ final class TrackPublisher {
         scheduleProviderFetch(identity);
     }
 
-    // Versioned so an encoder/quantizer change re-bakes instead of
-    // replaying older baked output.
-    private static final String BAKED = "baked-v2";
+    private static final String BAKED = ArtworkCache.BAKED_VARIANT;
 
     private void publish(PayloadEnvelope payload, String via) {
         long generation = counter.next();

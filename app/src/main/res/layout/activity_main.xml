@@ -53,6 +53,13 @@
         android:layout_marginTop="24dp"
         android:text="Animate in notification shade" />
 
+    <ImageView
+        android:id="@+id/bakedPreview"
+        android:layout_width="160dp"
+        android:layout_height="160dp"
+        android:layout_marginTop="16dp"
+        android:contentDescription="Baked motion preview" />
+
     <TextView
         android:id="@+id/hookHealthText"
         android:layout_width="wrap_content"

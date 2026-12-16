@@ -24,6 +24,28 @@ public class MainActivity extends Activity {
         refreshHookHealth();
     }
 
+    /** Shows the baked animation for the current track in-app, to tell a bad
+     *  GIF apart from a SystemUI binding problem. */
+    private void refreshBakedPreview(TrackIdentity identity) {
+        android.widget.ImageView preview = findViewById(R.id.bakedPreview);
+        if (preview == null) return;
+        if (identity == null) {
+            preview.setImageDrawable(null);
+            return;
+        }
+        try {
+            PayloadEnvelope baked = ArtworkCache.getInstance(this)
+                    .getVariant(identity.trackKey, ArtworkCache.BAKED_VARIANT);
+            if (baked == null) {
+                preview.setImageDrawable(null);
+            } else {
+                preview.setImageDrawable(new pl.droidsonroids.gif.GifDrawable(baked.data));
+            }
+        } catch (Throwable t) {
+            preview.setImageDrawable(null);
+        }
+    }
+
     private void refreshHookHealth() {
         if (hookHealth != null) hookHealth.setText(HookHealthReader.snapshotText());
     }
@@ -39,8 +61,9 @@ public class MainActivity extends Activity {
                 : connected
                     ? "Notification access: granted (listener connected)."
                     : "Notification access: granted (listener reconnecting).";
+        TrackIdentity identity = null;
         if (granted) {
-            TrackIdentity identity = PlaybackListenerService.currentIdentity();
+            identity = PlaybackListenerService.currentIdentity();
             if (identity != null) {
                 statusText += "\nNow: " + identity.title + " - " + identity.artist
                         + (PlaybackListenerService.isCurrentPlaying() ? " (playing)" : " (paused)");
@@ -49,6 +72,7 @@ public class MainActivity extends Activity {
             }
         }
         listenerStatus.setText(statusText);
+        refreshBakedPreview(identity);
     }
 
     @Override

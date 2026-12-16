@@ -22,6 +22,9 @@ final class ArtworkCache {
     private static final String DIR_NAME = "artwork-cache";
     private static final String INDEX_NAME = "index.txt";
 
+    /** Variant name of the baked animation; versioned to force re-bakes. */
+    static final String BAKED_VARIANT = "baked-v2";
+
     static final long MAX_TOTAL_BYTES = 64L * 1024 * 1024;
     static final long TTL_MS = 30L * 24 * 60 * 60 * 1000;
 
