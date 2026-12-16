@@ -90,12 +90,18 @@ final class ProceduralMotionDrawable extends Drawable implements Animatable {
     // Temporary indicator so motion is visible on busy covers; remove
     // this method and its call to drop it.
     private void drawDebugIndicator(Canvas canvas, Rect bounds) {
-        float radius = bounds.width() * 0.03f;
-        float cx = bounds.right - radius * 2f;
-        float cy = bounds.bottom - radius * 2f;
+        int alpha = (int) (255 * (0.25f + 0.75f * progress));
         indicatorPaint.setColor(0xFF00E5FF);
-        indicatorPaint.setAlpha((int) (255 * (0.35f + 0.65f * progress)));
-        canvas.drawCircle(cx, cy, radius, indicatorPaint);
+        indicatorPaint.setAlpha(alpha);
+        indicatorPaint.setStyle(Paint.Style.STROKE);
+        indicatorPaint.setStrokeWidth(Math.max(3f, bounds.width() * 0.02f));
+        float inset = indicatorPaint.getStrokeWidth();
+        canvas.drawRect(bounds.left + inset, bounds.top + inset,
+                bounds.right - inset, bounds.bottom - inset, indicatorPaint);
+        indicatorPaint.setStyle(Paint.Style.FILL);
+        float radius = bounds.width() * 0.05f;
+        canvas.drawCircle(bounds.right - radius * 2.5f, bounds.top + radius * 2.5f,
+                radius, indicatorPaint);
     }
 
     @Override
