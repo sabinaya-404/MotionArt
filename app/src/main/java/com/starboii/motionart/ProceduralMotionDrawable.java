@@ -18,7 +18,10 @@ import android.graphics.drawable.Animatable;
  */
 final class ProceduralMotionDrawable extends Drawable implements Animatable {
 
-    private static final long CYCLE_MS = 7_000;
+    // Temporary fast cycle so motion and the debug indicator are easy to
+    // judge during testing. Slow this down again (about 7 to 12 seconds)
+    // before release.
+    private static final long CYCLE_MS = 4_000;
 
     private final Bitmap bitmap;
     private final Paint paint = new Paint(Paint.FILTER_BITMAP_FLAG);
