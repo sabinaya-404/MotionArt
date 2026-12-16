@@ -59,6 +59,32 @@ public class TrackIdentityTest {
     }
 
     @Test
+    public void nonLatinTitlesAndArtistsDoNotCollide() {
+        TrackIdentity a = TrackIdentity.from("千本桜", "初音ミク", null, 0);
+        TrackIdentity b = TrackIdentity.from("ロミオ", "初音ミク", null, 0);
+        TrackIdentity c = TrackIdentity.from("千本桜", "ほかの歌手", null, 0);
+        assertNotNull(a);
+        assertNotNull(b);
+        assertNotNull(c);
+        assertTrue(!a.trackKey.equals(b.trackKey));
+        assertTrue(!a.trackKey.equals(c.trackKey));
+        assertTrue(a.trackKey.contains("千本桜"));
+    }
+
+    @Test
+    public void symbolsOnlyTitleIsUnmatchable() {
+        assertNull(TrackIdentity.from("!!!", "Artist", null, 0));
+        assertNull(TrackIdentity.from("Song", "!!!", null, 0));
+    }
+
+    @Test
+    public void devanagariArtistIsKept() {
+        TrackIdentity identity = TrackIdentity.from("Kesariya", "अरिजीत सिंह", null, 0);
+        assertNotNull(identity);
+        assertTrue(identity.trackKey.endsWith("अरिजीत सिंह"));
+    }
+
+    @Test
     public void differentSongsHaveDifferentKeys() {
         TrackIdentity a = TrackIdentity.from("Song One", "Artist", null, 0);
         TrackIdentity b = TrackIdentity.from("Song Two", "Artist", null, 0);

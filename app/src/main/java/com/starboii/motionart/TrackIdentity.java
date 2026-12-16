@@ -31,8 +31,10 @@ final class TrackIdentity {
     static TrackIdentity from(String rawTitle, String rawArtist, String rawAlbum, long durationMs) {
         String title = cleanedTitle(rawTitle);
         String artist = primaryArtist(rawArtist);
-        if (title.isBlank() || artist.isBlank()) return null;
-        String key = normalize(title) + "|" + normalize(artist);
+        String normTitle = normalize(title);
+        String normArtist = normalize(artist);
+        if (normTitle.isEmpty() || normArtist.isEmpty()) return null;
+        String key = normTitle + "|" + normArtist;
         String album = rawAlbum == null ? "" : rawAlbum.trim();
         return new TrackIdentity(key, title, artist, album, durationMs);
     }
@@ -61,7 +63,7 @@ final class TrackIdentity {
         String folded = Normalizer.normalize(s, Normalizer.Form.NFD)
                 .replaceAll("\\p{InCombiningDiacriticalMarks}+", "")
                 .toLowerCase(Locale.ROOT)
-                .replaceAll("[^a-z0-9\\s]", " ")
+                .replaceAll("[^\\p{L}\\p{N}\\p{M}\\s]+", " ")
                 .replaceAll("\\s+", " ")
                 .trim();
         return folded;
