@@ -347,6 +347,10 @@ final class SystemUiHook {
             if (bitmap == null) throw new IllegalArgumentException("jpeg decode failed");
             return new ProceduralMotionDrawable(bitmap);
         }
+        // GIF: reject by header dimensions/frame count before the decoder
+        // allocates anything for this payload.
+        GifHeader.requireWithinLimits(
+                GifHeader.parse(env.data), MAX_DECODED_DIMENSION, MAX_DECODED_FRAMES);
         return new GifDrawable(env.data);
     }
 
