@@ -63,11 +63,15 @@ final class PayloadEnvelope {
         return new PayloadEnvelope(generation, trackKey, format, Arrays.copyOf(data, data.length));
     }
 
+    static boolean hasJpegHeader(byte[] data) {
+        return data != null && data.length >= 3
+                && (data[0] & 0xFF) == 0xFF
+                && (data[1] & 0xFF) == 0xD8
+                && (data[2] & 0xFF) == 0xFF;
+    }
+
     private static void requireJpegHeader(byte[] data) {
-        if (data.length < 3
-                || (data[0] & 0xFF) != 0xFF
-                || (data[1] & 0xFF) != 0xD8
-                || (data[2] & 0xFF) != 0xFF) {
+        if (!hasJpegHeader(data)) {
             throw new IllegalArgumentException("data is not a JPEG (bad header)");
         }
     }
