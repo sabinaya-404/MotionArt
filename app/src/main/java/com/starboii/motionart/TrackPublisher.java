@@ -45,18 +45,26 @@ final class TrackPublisher {
 
     synchronized void publishIfChanged(TrackIdentity identity) throws Exception {
         if (identity == null || identity.trackKey.equals(lastPublishedKey)) return;
-        lastPublishedKey = identity.trackKey;
 
         PayloadEnvelope baked = cache.getVariant(identity.trackKey, BAKED);
         if (baked != null && PayloadEnvelope.FORMAT_GIF.equals(baked.format)) {
-            GifHeader.validateForTransport(baked.format, baked.data);
-            publish(baked, "baked");
-            return;
+            try {
+                GifHeader.validateForTransport(baked.format, baked.data);
+                publish(baked, "baked");
+                lastPublishedKey = identity.trackKey;
+                return;
+            } catch (Exception e) {
+                // Corrupt or oversized variant: fall through to the static
+                // cover instead of leaving this track unpublished.
+                Log.w(TAG, "baked variant unusable, falling back to static cover key="
+                        + identity.trackKey, e);
+            }
         }
         PayloadEnvelope cached = cache.get(identity.trackKey);
         if (cached != null && PayloadEnvelope.FORMAT_JPEG.equals(cached.format)) {
             GifHeader.validateForTransport(cached.format, cached.data);
             publish(cached, "cache");
+            lastPublishedKey = identity.trackKey;
             // No baked variant yet: render one from the cached cover.
             bakeInBackground(identity, cached.data);
             return;
@@ -64,6 +72,7 @@ final class TrackPublisher {
 
         // No real cover cached yet: publish nothing, so stock artwork
         // stays on screen while the provider fetch runs.
+        lastPublishedKey = identity.trackKey;
         Log.i(TAG, "track key=" + identity.trackKey + " no cached cover, fetching provider");
         scheduleProviderFetch(identity);
     }
