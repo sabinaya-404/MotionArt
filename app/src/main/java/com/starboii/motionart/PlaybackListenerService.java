@@ -52,6 +52,8 @@ public class PlaybackListenerService extends NotificationListenerService {
             currentIdentity = null;
             currentPlaying = false;
             currentPackage = null;
+            LatestArtwork.clear();
+            if (publisher != null) publisher.resetSession();
             Log.i(TAG, "media session destroyed");
         }
     };

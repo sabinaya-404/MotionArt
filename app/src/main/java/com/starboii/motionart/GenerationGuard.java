@@ -14,4 +14,8 @@ final class GenerationGuard {
         lastSeen = generation;
         return true;
     }
+
+    synchronized void reset() {
+        lastSeen = 0;
+    }
 }

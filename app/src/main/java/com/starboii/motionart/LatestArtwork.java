@@ -19,4 +19,10 @@ final class LatestArtwork {
     static PayloadEnvelope get() {
         return latest;
     }
+
+    /** Session ended: nothing is current any more. */
+    static synchronized void clear() {
+        latest = null;
+        GUARD.reset();
+    }
 }

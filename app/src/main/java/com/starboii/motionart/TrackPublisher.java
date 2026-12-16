@@ -32,6 +32,12 @@ final class TrackPublisher {
         this.counter = counter;
     }
 
+    /** Session ended: the next session may publish the same track again. */
+    synchronized void resetSession() {
+        lastPublishedKey = null;
+        providerAttemptedKey = null;
+    }
+
     synchronized void publishIfChanged(TrackIdentity identity) throws Exception {
         if (identity == null || identity.trackKey.equals(lastPublishedKey)) return;
         lastPublishedKey = identity.trackKey;

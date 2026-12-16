@@ -16,6 +16,14 @@ public class GenerationGuardTest {
     }
 
     @Test
+    public void resetAllowsGenerationsAgain() {
+        GenerationGuard guard = new GenerationGuard();
+        assertTrue(guard.tryAccept(9));
+        guard.reset();
+        assertTrue(guard.tryAccept(1));
+    }
+
+    @Test
     public void rejectsStaleAndDuplicateGenerations() {
         GenerationGuard guard = new GenerationGuard();
         assertTrue(guard.tryAccept(5));

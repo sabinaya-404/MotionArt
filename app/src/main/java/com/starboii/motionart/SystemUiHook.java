@@ -14,6 +14,7 @@ import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
 import android.os.SharedMemory;
+import android.view.View;
 import android.widget.ImageView;
 
 import java.lang.reflect.Method;
@@ -21,6 +22,7 @@ import java.lang.ref.WeakReference;
 import java.nio.ByteBuffer;
 import java.util.Collections;
 import java.util.Map;
+import java.util.Set;
 import java.util.WeakHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -77,6 +79,10 @@ final class SystemUiHook {
     private static volatile WeakReference<ImageView> lastAlbumView;
     private static volatile WeakReference<Object> lastHolder;
     private static volatile boolean keyguardListenerRegistered;
+
+    /** Views that already carry our attach listener. */
+    private static final Set<ImageView> DETACH_STOP_VIEWS =
+            Collections.synchronizedSet(Collections.newSetFromMap(new WeakHashMap<>()));
 
     private static final int MAX_DECODED_DIMENSION = 2048;
     private static final int MAX_DECODED_FRAMES = 600;
@@ -171,6 +177,7 @@ final class SystemUiHook {
 
         ensureBridge(hostContext);
         ensureKeyguardListener(hostContext);
+        ensureDetachStop(albumView, holder);
         scheduleFetch();
 
         if (!lastEnabled) {
@@ -370,6 +377,36 @@ final class SystemUiHook {
 
     private static void stop(Animatable anim) {
         if (anim != null) anim.stop();
+    }
+
+    /**
+     * Stops our animation when the player view leaves the window (screen
+     * off, surface switch), and re-evaluates on re-attach.
+     */
+    private static void ensureDetachStop(ImageView albumView, Object holder) {
+        synchronized (DETACH_STOP_VIEWS) {
+            if (!DETACH_STOP_VIEWS.add(albumView)) return;
+        }
+        albumView.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
+            @Override
+            public void onViewAttachedToWindow(View v) {
+                try {
+                    Object md = lastMediaData != null ? lastMediaData.get() : null;
+                    applyArtwork(holder, md);
+                } catch (Throwable t) {
+                    Reflect.onRuntimeFailure("artwork-attach",
+                            "re-evaluate artwork on view attach", t);
+                }
+            }
+
+            @Override
+            public void onViewDetachedFromWindow(View v) {
+                if (SurfacePolicy.isAppliedDrawable(
+                        albumView.getDrawable(), ipcDrawable, null)) {
+                    stop(ifAnimatable(ipcDrawable));
+                }
+            }
+        });
     }
 
     /**
