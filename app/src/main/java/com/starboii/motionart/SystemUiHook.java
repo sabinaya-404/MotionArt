@@ -5,7 +5,6 @@ import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.content.ServiceConnection;
-import android.content.res.Resources;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.drawable.Animatable;
@@ -17,7 +16,6 @@ import android.os.Looper;
 import android.os.SharedMemory;
 import android.widget.ImageView;
 
-import java.io.InputStream;
 import java.lang.reflect.Method;
 import java.lang.ref.WeakReference;
 import java.nio.ByteBuffer;
@@ -34,10 +32,10 @@ import pl.droidsonroids.gif.GifDrawable;
  * SystemUI artwork integration.
  *
  * Hooks MiuiMediaControlPanel.setArtwork(...) on the verified HyperOS 1 target.
- * After the native method returns, the album-art ImageView receives animated
- * artwork: the newest payload pulled from the companion bridge when available,
- * otherwise the bundled synthetic animation. Stock artwork is left untouched
- * whenever lookup, IPC, or decoding fails.
+ * After the native method returns, the album-art ImageView receives the newest
+ * payload pulled from the companion bridge, but only when that payload belongs
+ * to the track the panel currently shows. Stock artwork is left untouched
+ * whenever there is no matching payload, or lookup, IPC, or decoding fails.
  */
 final class SystemUiHook {
 
@@ -48,11 +46,12 @@ final class SystemUiHook {
     static final String BRIDGE_COMPONENT = "com.starboii.motionart/.BridgeService";
 
     private static volatile Method albumViewGetter;
-    private static volatile GifDrawable synthetic;
     private static volatile IMotionArtBridge bridge;
     private static volatile boolean bindRequested;
     private static volatile Drawable ipcDrawable;
     private static volatile long ipcGeneration = -1;
+    private static volatile String ipcTrackKey;
+    private static volatile WeakReference<Object> lastMediaData;
 
     private static final GenerationGuard fetchGuard = new GenerationGuard();
 
@@ -116,7 +115,7 @@ final class SystemUiHook {
                 Object result = chain.proceed();
                 if (!FailureGuard.isDisabled("artwork-swap")) {
                     try {
-                        applyArtwork(chain.getArg(1));
+                        applyArtwork(chain.getArg(1), chain.getArg(0));
                     } catch (Throwable t) {
                         Reflect.onRuntimeFailure("artwork-swap",
                                 "callback setArtwork, after: apply artwork", t);
@@ -139,7 +138,7 @@ final class SystemUiHook {
                     Object result = chain.proceed();
                     if (!FailureGuard.isDisabled("artwork-attach")) {
                         try {
-                            applyArtwork(chain.getArg(0));
+                            applyArtwork(chain.getArg(0), null);
                         } catch (Throwable t) {
                             Reflect.onRuntimeFailure("artwork-attach",
                                     "callback attachPlayer, after: apply artwork", t);
@@ -160,7 +159,7 @@ final class SystemUiHook {
         }
     }
 
-    private static void applyArtwork(Object holder) throws Exception {
+    private static void applyArtwork(Object holder, Object mediaData) throws Exception {
         if (holder == null || albumViewGetter == null) return;
         Object viewObj = albumViewGetter.invoke(holder);
         if (!(viewObj instanceof ImageView)) return;
@@ -168,6 +167,7 @@ final class SystemUiHook {
         Context hostContext = albumView.getContext();
         lastAlbumView = new WeakReference<>(albumView);
         lastHolder = new WeakReference<>(holder);
+        if (mediaData != null) lastMediaData = new WeakReference<>(mediaData);
 
         ensureBridge(hostContext);
         ensureKeyguardListener(hostContext);
@@ -186,13 +186,18 @@ final class SystemUiHook {
 
         // Show what we already have now; a background fetch upgrades it
         // on the next bind or as soon as the fetch completes (posted).
-        Drawable anim = ipcDrawable != null ? ipcDrawable : syntheticFor(hostContext);
-        String source = ipcDrawable != null ? "ipc gen=" + ipcGeneration : "bundled";
-        long appliedGen = ipcDrawable != null ? ipcGeneration : -1;
-        if (anim != null) {
-            boolean animate = SurfacePolicy.shouldAnimate(locked, lastShadeEnabled, lastPlaying);
-            applyDrawable(albumView, anim, source, appliedGen, animate);
+        // With no payload yet, native stock artwork stays (FR-011).
+        if (ipcDrawable == null) return;
+        if (mediaData != null) {
+            String currentKey = mediaTrackKey(mediaData);
+            if (currentKey == null || !currentKey.equals(ipcTrackKey)) {
+                Diag.log("cached artwork does not match current track, keeping stock");
+                restoreStock(albumView);
+                return;
+            }
         }
+        boolean animate = SurfacePolicy.shouldAnimate(locked, lastShadeEnabled, lastPlaying);
+        applyDrawable(albumView, ipcDrawable, "ipc gen=" + ipcGeneration, ipcGeneration, animate);
     }
 
     private static void applyDrawable(ImageView albumView, Drawable anim, String source,
@@ -200,7 +205,7 @@ final class SystemUiHook {
         if (needsSwap(albumView.getDrawable(), anim)) {
             synchronized (ORIGINALS) {
                 Drawable current = albumView.getDrawable();
-                if (SurfacePolicy.shouldCaptureOriginal(current, ipcDrawable, synthetic)) {
+                if (SurfacePolicy.shouldCaptureOriginal(current, ipcDrawable, null)) {
                     ORIGINALS.put(albumView, current);
                 }
             }
@@ -239,6 +244,14 @@ final class SystemUiHook {
                 lastPlaying = fetched.playing;
                 lastEnabled = fetched.enabled;
                 PayloadEnvelope env = fetched.envelope;
+                Object mdNow = lastMediaData != null ? lastMediaData.get() : null;
+                if (mdNow != null) {
+                    String currentKey = mediaTrackKey(mdNow);
+                    if (currentKey == null || !currentKey.equals(env.trackKey)) {
+                        Diag.log("ipc payload track mismatch, keeping stock");
+                        return;
+                    }
+                }
                 Drawable anim;
                 if (env.generation == ipcGeneration && ipcDrawable != null) {
                     anim = ipcDrawable;
@@ -247,6 +260,7 @@ final class SystemUiHook {
                     checkDecodedBounds(anim);
                     ipcDrawable = anim;
                     ipcGeneration = env.generation;
+                    ipcTrackKey = env.trackKey;
                 } else {
                     Diag.log("stale ipc payload ignored gen=" + env.generation);
                     return;
@@ -256,7 +270,11 @@ final class SystemUiHook {
                     String source = "ipc gen=" + env.generation;
                     view.post(() -> {
                         boolean lockedNow = isDeviceLocked(view.getContext());
-                        if (!lastEnabled) {
+                        Object mdPost = lastMediaData != null ? lastMediaData.get() : null;
+                        String postKey = mdPost != null ? mediaTrackKey(mdPost) : null;
+                        if (postKey != null && !postKey.equals(env.trackKey)) {
+                            restoreStock(view);
+                        } else if (!lastEnabled) {
                             restoreStock(view);
                         } else if (SurfacePolicy.shouldApply(lockedNow, lastShadeEnabled)) {
                             boolean animate = SurfacePolicy.shouldAnimate(
@@ -332,9 +350,8 @@ final class SystemUiHook {
      */
     private static void restoreStock(ImageView albumView) {
         Drawable current = albumView.getDrawable();
-        if (SurfacePolicy.isAppliedDrawable(current, ipcDrawable, synthetic)) {
+        if (SurfacePolicy.isAppliedDrawable(current, ipcDrawable, null)) {
             stop(ifAnimatable(ipcDrawable));
-            stop(ifAnimatable(synthetic));
             Drawable original = ORIGINALS.get(albumView);
             if (original != null && current != original) {
                 albumView.setImageDrawable(original);
@@ -371,7 +388,8 @@ final class SystemUiHook {
                 Object holder = lastHolder != null ? lastHolder.get() : null;
                 if (holder == null) return;
                 try {
-                    applyArtwork(holder);
+                    Object md = lastMediaData != null ? lastMediaData.get() : null;
+                    applyArtwork(holder, md);
                 } catch (Throwable t) {
                     Reflect.onRuntimeFailure("keyguard-state",
                             "re-evaluate artwork on lock state change", t);
@@ -482,24 +500,17 @@ final class SystemUiHook {
         }
     }
 
-    private static GifDrawable syntheticFor(Context hostContext)
-            throws Exception {
-        GifDrawable local = synthetic;
-        if (local != null) return local;
-        synchronized (SystemUiHook.class) {
-            if (synthetic == null) {
-                // hostContext is SystemUI's context; our resource IDs only
-                // resolve through our own package context.
-                Context moduleContext = hostContext.createPackageContext(
-                        "com.starboii.motionart", Context.CONTEXT_IGNORE_SECURITY);
-                Resources res = moduleContext.getResources();
-                try (InputStream in = res.openRawResource(R.raw.synthetic_animation)) {
-                    // Loops forever: the asset's NETSCAPE loop count is 0
-                    // (infinite) and GifDrawable repeats by default.
-                    synthetic = new GifDrawable(in.readAllBytes());
-                }
-            }
-            return synthetic;
+    /** Track key of the panel's current MediaData, or null when unknown. */
+    private static String mediaTrackKey(Object mediaData) {
+        try {
+            Object song = mediaData.getClass().getMethod("getSong").invoke(mediaData);
+            Object artist = mediaData.getClass().getMethod("getArtist").invoke(mediaData);
+            TrackIdentity identity = TrackIdentity.from(
+                    song == null ? null : song.toString(),
+                    artist == null ? null : artist.toString(), null, -1);
+            return identity == null ? null : identity.trackKey;
+        } catch (Throwable t) {
+            return null;
         }
     }
 }

@@ -9,18 +9,13 @@ import android.widget.Button;
 import android.widget.Switch;
 import android.widget.TextView;
 
-import java.io.InputStream;
-
-/** Minimal companion screen for the IPC proof: one button, one status line. */
+/** Companion screen: setup guidance, detection status, and hook health. */
 public class MainActivity extends Activity {
 
     private static final String PREFS = "bridge_proof";
-    private static final String KEY_GENERATION = "generation";
 
-    private ArtworkCache cache;
     private TextView listenerStatus;
     private TextView hookHealth;
-    private GenerationCounter generationCounter;
 
     @Override
     protected void onResume() {
@@ -60,10 +55,8 @@ public class MainActivity extends Activity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_main);
-        cache = ArtworkCache.getInstance(this);
-        SharedPreferences generationPrefs = getSharedPreferences(PREFS, MODE_PRIVATE);
-        generationCounter = new GenerationCounter(
-                new PrefsGenerationStore(generationPrefs, KEY_GENERATION));
+        // Warm the shared cache instance so its index is ready for the listener.
+        ArtworkCache.getInstance(this);
 
         TextView status = findViewById(R.id.statusText);
         hookHealth = findViewById(R.id.hookHealthText);
@@ -102,51 +95,6 @@ public class MainActivity extends Activity {
             status.setText(checked
                     ? "Notification shade animation on."
                     : "Notification shade animation off (static artwork). Lock screen always animates.");
-        });
-        Button sendLarge = findViewById(R.id.sendLargeButton);
-        sendLarge.setOnClickListener(v -> {
-            try {
-                long generation = generationCounter.next();
-                byte[] bytes;
-                try (InputStream in = getResources().openRawResource(R.raw.large_test_animation)) {
-                    bytes = in.readAllBytes();
-                }
-                PayloadEnvelope env = PayloadEnvelope.create(
-                        generation, "synthetic-test-track", PayloadEnvelope.FORMAT_GIF, bytes);
-                LatestArtwork.put(env);
-                cache.put(env);
-                status.setText("Large payload gen=" + generation + " (" + bytes.length
-                        + " bytes, shared memory). Now lock the phone and play music.");
-            } catch (Throwable t) {
-                status.setText("Failed: " + t.getClass().getSimpleName() + ": " + t.getMessage());
-            }
-        });
-        Button send = findViewById(R.id.sendButton);
-        send.setOnClickListener(v -> {
-            try {
-                long generation = generationCounter.next();
-
-                byte[] bytes;
-                try (InputStream in = getResources().openRawResource(R.raw.synthetic_animation)) {
-                    bytes = in.readAllBytes();
-                }
-                PayloadEnvelope env = PayloadEnvelope.create(
-                        generation, "synthetic-test-track", PayloadEnvelope.FORMAT_GIF, bytes);
-                boolean stored = LatestArtwork.put(env);
-                String cacheNote = "";
-                try {
-                    cache.put(env);
-                    cacheNote = " Cached encrypted.";
-                } catch (Throwable cacheError) {
-                    cacheNote = " Cache write failed: " + cacheError.getMessage();
-                }
-                status.setText(stored
-                        ? "Sent generation " + generation + " (" + bytes.length
-                          + " bytes)." + cacheNote + " Now lock the phone and play music."
-                        : "Rejected: generation " + generation + " was not newer." + cacheNote);
-            } catch (Throwable t) {
-                status.setText("Failed: " + t.getClass().getSimpleName() + ": " + t.getMessage());
-            }
         });
     }
 }

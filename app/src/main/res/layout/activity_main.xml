@@ -8,7 +8,7 @@
     <TextView
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:text="MotionArt proof build. Send the synthetic test artwork, then lock the phone and play music."
+        android:text="MotionArt companion. Grant notification access below, play music in any player, then lock the phone."
         android:textSize="16sp" />
 
     <TextView
@@ -38,20 +38,6 @@
         android:layout_height="wrap_content"
         android:layout_marginTop="8dp"
         android:text="Open notification access settings" />
-
-    <Button
-        android:id="@+id/sendButton"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="24dp"
-        android:text="Send test artwork" />
-
-    <Button
-        android:id="@+id/sendLargeButton"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="8dp"
-        android:text="Send large test payload" />
 
     <Switch
         android:id="@+id/masterSwitch"
