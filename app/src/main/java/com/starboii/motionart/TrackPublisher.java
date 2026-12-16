@@ -149,12 +149,14 @@ final class TrackPublisher {
                 byte[] jpeg = CoverArtProvider.fetchFrontCoverJpeg(identity);
                 if (jpeg == null) {
                     Log.i(TAG, "provider: no verified cover for key=" + identity.trackKey);
+                    clearProviderAttempt(identity);
                     return;
                 }
                 TrackIdentity nowCurrent = PlaybackListenerService.currentIdentity();
                 if (nowCurrent == null || !nowCurrent.trackKey.equals(identity.trackKey)) {
                     // Track changed while fetching: this cover is stale.
                     Log.i(TAG, "provider result discarded, track changed: " + identity.trackKey);
+                    clearProviderAttempt(identity);
                     return;
                 }
                 GifHeader.validateForTransport(PayloadEnvelope.FORMAT_JPEG, jpeg);
@@ -169,7 +171,21 @@ final class TrackPublisher {
                 bakeInBackground(identity, jpeg);
             } catch (Throwable t) {
                 Log.w(TAG, "provider fetch failed key=" + identity.trackKey, t);
+                clearProviderAttempt(identity);
             }
         });
+    }
+
+    /**
+     * A failed or stale fetch clears the attempted marker so playing the
+     * track again later retries, instead of never fetching for it again
+     * within this listener connection.
+     */
+    private void clearProviderAttempt(TrackIdentity identity) {
+        synchronized (TrackPublisher.this) {
+            if (identity.trackKey.equals(providerAttemptedKey)) {
+                providerAttemptedKey = null;
+            }
+        }
     }
 }
