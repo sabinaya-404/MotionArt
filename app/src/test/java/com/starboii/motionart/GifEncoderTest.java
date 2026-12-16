@@ -62,6 +62,21 @@ public class GifEncoderTest {
     }
 
     @Test
+    public void fullPaletteNoiseForcesAllCodeWidths() throws Exception {
+        int w = 200, h = 200;
+        int[] palette = new int[256];
+        for (int i = 0; i < palette.length; i++) {
+            palette[i] = ((i & 0xF0) << 16) | ((i & 0x0F) << 12) | i;
+        }
+        java.util.Random random = new java.util.Random(11);
+        byte[] frame = new byte[w * h];
+        for (int i = 0; i < frame.length; i++) frame[i] = (byte) random.nextInt(256);
+        GifDecoderForTest.Decoded decoded = GifDecoderForTest.decode(
+                GifEncoder.encode(w, h, palette, List.of(frame), 10));
+        assertArrayEquals(frame, decoded.frames().get(0));
+    }
+
+    @Test
     public void headerParserAcceptsOurOutput() throws Exception {
         int w = 16, h = 16;
         byte[] gif = GifEncoder.encode(w, h, PALETTE,

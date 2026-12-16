@@ -34,12 +34,12 @@ final class ArtworkBaker {
             throw new IOException("invalid cover bitmap");
         }
         int size = Math.min(OUTPUT_SIZE, Math.max(cover.getWidth(), cover.getHeight()));
-        int[] palette = GifQuantizer.palette();
         Bitmap frameBitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
         Canvas canvas = new Canvas(frameBitmap);
         Paint paint = new Paint(Paint.FILTER_BITMAP_FLAG);
         int[] pixels = new int[size * size];
         List<byte[]> frames = new ArrayList<>(FRAMES);
+        int[] palette = null;
         try {
             for (int i = 0; i < FRAMES; i++) {
                 float progress = pingPong(i / (float) (FRAMES - 1));
@@ -59,6 +59,11 @@ final class ArtworkBaker {
                 matrix.postTranslate(dx, dy);
                 canvas.drawBitmap(cover, matrix, paint);
                 frameBitmap.getPixels(pixels, 0, size, 0, 0, size, size);
+                if (palette == null) {
+                    // One palette for all frames from the first frame keeps
+                    // the animation stable; per-frame palettes would shimmer.
+                    palette = GifQuantizer.quantize(pixels, 256);
+                }
                 frames.add(GifQuantizer.index(pixels, palette));
             }
         } finally {
