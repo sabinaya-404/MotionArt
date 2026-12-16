@@ -22,6 +22,7 @@ final class ProceduralMotionDrawable extends Drawable implements Animatable {
 
     private final Bitmap bitmap;
     private final Paint paint = new Paint(Paint.FILTER_BITMAP_FLAG);
+    private final Paint indicatorPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
 
     private ValueAnimator animator;
     private float progress;
@@ -83,6 +84,18 @@ final class ProceduralMotionDrawable extends Drawable implements Animatable {
         canvas.clipRect(bounds);
         canvas.drawBitmap(bitmap, null, new RectF(dx, dy, dx + scaledW, dy + scaledH), paint);
         canvas.restore();
+        drawDebugIndicator(canvas, bounds);
+    }
+
+    // Temporary indicator so motion is visible on busy covers; remove
+    // this method and its call to drop it.
+    private void drawDebugIndicator(Canvas canvas, Rect bounds) {
+        float radius = bounds.width() * 0.03f;
+        float cx = bounds.right - radius * 2f;
+        float cy = bounds.bottom - radius * 2f;
+        indicatorPaint.setColor(0xFF00E5FF);
+        indicatorPaint.setAlpha((int) (255 * (0.35f + 0.65f * progress)));
+        canvas.drawCircle(cx, cy, radius, indicatorPaint);
     }
 
     @Override

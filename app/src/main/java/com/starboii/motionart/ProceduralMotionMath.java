@@ -3,7 +3,7 @@ package com.starboii.motionart;
 /** Pure math for procedural zoom/pan over a static cover. */
 final class ProceduralMotionMath {
 
-    static final float MAX_ZOOM = 1.18f;
+    static final float MAX_ZOOM = 1.28f;
 
     private ProceduralMotionMath() {
     }

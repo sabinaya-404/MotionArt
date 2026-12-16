@@ -11,14 +11,14 @@ public class ProceduralMotionMathTest {
     @Test
     public void scaleStartsAtOneAndZoomsIn() {
         assertEquals(1f, ProceduralMotionMath.scaleFor(0f), EPS);
-        assertEquals(1.09f, ProceduralMotionMath.scaleFor(0.5f), EPS);
-        assertEquals(1.18f, ProceduralMotionMath.scaleFor(1f), EPS);
+        assertEquals(1.14f, ProceduralMotionMath.scaleFor(0.5f), EPS);
+        assertEquals(1.28f, ProceduralMotionMath.scaleFor(1f), EPS);
     }
 
     @Test
     public void scaleClampsOutOfRangeProgress() {
         assertEquals(1f, ProceduralMotionMath.scaleFor(-1f), EPS);
-        assertEquals(1.18f, ProceduralMotionMath.scaleFor(2f), EPS);
+        assertEquals(1.28f, ProceduralMotionMath.scaleFor(2f), EPS);
     }
 
     @Test
