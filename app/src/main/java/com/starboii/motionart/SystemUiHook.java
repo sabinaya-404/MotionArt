@@ -11,7 +11,9 @@ import android.graphics.BitmapFactory;
 import android.graphics.drawable.Animatable;
 import android.graphics.drawable.Drawable;
 import android.os.Bundle;
+import android.os.Handler;
 import android.os.IBinder;
+import android.os.Looper;
 import android.os.SharedMemory;
 import android.widget.ImageView;
 
@@ -59,12 +61,13 @@ final class SystemUiHook {
             Collections.synchronizedMap(new WeakHashMap<>());
     private static volatile boolean shadeBlockLogged;
 
-    private static final ExecutorService FETCH_EXECUTOR = Executors.newSingleThreadExecutor(r -> {
+    private static final ExecutorService FETCH_EXECUTOR = Executors.newCachedThreadPool(r -> {
         Thread t = new Thread(r, "MotionArtFetch");
         t.setDaemon(true);
         return t;
     });
     private static volatile boolean fetchInFlight;
+    private static volatile int fetchSeq;
     private static volatile boolean lastShadeEnabled;
     private static volatile boolean lastPlaying;
     private static volatile String lastAppliedSource;
@@ -214,8 +217,14 @@ final class SystemUiHook {
 
     /** Fetches the newest payload off the main thread; single-flight. */
     private static void scheduleFetch() {
-        if (fetchInFlight) return;
+        if (fetchInFlight || FailureGuard.isDisabled("bridge-fetch")) return;
         fetchInFlight = true;
+        int seq = ++fetchSeq;
+        // A wedged Binder call must not block fetches forever: release the
+        // single-flight slot after a grace period even if the thread stays stuck.
+        new Handler(Looper.getMainLooper()).postDelayed(() -> {
+            if (fetchSeq == seq) fetchInFlight = false;
+        }, 5_000);
         FETCH_EXECUTOR.execute(() -> {
             try {
                 FetchResult fetched = fetchLatest();
@@ -291,7 +300,8 @@ final class SystemUiHook {
     }
 
     private static void ensureBridge(Context hostContext) {
-        if (bridge != null || bindRequested || hostContext == null) return;
+        if (bridge != null || bindRequested || hostContext == null
+                || FailureGuard.isDisabled("bridge-bind")) return;
         try {
             Intent intent = new Intent();
             intent.setComponent(ComponentName.unflattenFromString(BRIDGE_COMPONENT));
@@ -342,7 +352,8 @@ final class SystemUiHook {
      * re-evaluate the surface policy on the shared player view.
      */
     private static void ensureKeyguardListener(Context hostContext) {
-        if (keyguardListenerRegistered || hostContext == null) return;
+        if (keyguardListenerRegistered || hostContext == null
+                || FailureGuard.isDisabled("keyguard-state")) return;
         try {
             KeyguardManager km = (KeyguardManager)
                     hostContext.getSystemService(Context.KEYGUARD_SERVICE);
