@@ -28,6 +28,16 @@ public class MotionArtHook extends XposedModule {
                     + " sdk=" + android.os.Build.VERSION.SDK_INT
                     + " build=" + android.os.Build.DISPLAY);
 
+            // Target profile gate (FR-020): only the verified HyperOS 1
+            // build line gets hooks; anything else stays inactive.
+            String incremental = android.os.Build.VERSION.INCREMENTAL == null
+                    ? "" : android.os.Build.VERSION.INCREMENTAL;
+            if (android.os.Build.VERSION.SDK_INT != 33 || !incremental.startsWith("V816.")) {
+                Diag.log("unsupported build profile sdk=" + android.os.Build.VERSION.SDK_INT
+                        + " incremental=" + incremental + ", hooks not installed");
+                return;
+            }
+
             SystemUiHook.install(param.getClassLoader(), this);
         } catch (Throwable t) {
             try {
