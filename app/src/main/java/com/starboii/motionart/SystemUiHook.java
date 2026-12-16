@@ -70,6 +70,7 @@ final class SystemUiHook {
     private static volatile int fetchSeq;
     private static volatile boolean lastShadeEnabled;
     private static volatile boolean lastPlaying;
+    private static volatile boolean lastEnabled = true;
     private static volatile String lastAppliedSource;
     private static volatile long lastAppliedGeneration = -1;
     private static volatile long lastAppliedAtMs;
@@ -172,6 +173,11 @@ final class SystemUiHook {
         ensureKeyguardListener(hostContext);
         scheduleFetch();
 
+        if (!lastEnabled) {
+            restoreStock(albumView);
+            return;
+        }
+
         boolean locked = isDeviceLocked(hostContext);
         if (!SurfacePolicy.shouldApply(locked, lastShadeEnabled)) {
             restoreStock(albumView);
@@ -231,6 +237,7 @@ final class SystemUiHook {
                 if (fetched == null) return;
                 lastShadeEnabled = fetched.shadeEnabled;
                 lastPlaying = fetched.playing;
+                lastEnabled = fetched.enabled;
                 PayloadEnvelope env = fetched.envelope;
                 Drawable anim;
                 if (env.generation == ipcGeneration && ipcDrawable != null) {
@@ -249,7 +256,9 @@ final class SystemUiHook {
                     String source = "ipc gen=" + env.generation;
                     view.post(() -> {
                         boolean lockedNow = isDeviceLocked(view.getContext());
-                        if (SurfacePolicy.shouldApply(lockedNow, lastShadeEnabled)) {
+                        if (!lastEnabled) {
+                            restoreStock(view);
+                        } else if (SurfacePolicy.shouldApply(lockedNow, lastShadeEnabled)) {
                             boolean animate = SurfacePolicy.shouldAnimate(
                                     lockedNow, lastShadeEnabled, lastPlaying);
                             applyDrawable(view, anim, source, env.generation, animate);
@@ -407,11 +416,14 @@ final class SystemUiHook {
         final PayloadEnvelope envelope;
         final boolean shadeEnabled;
         final boolean playing;
+        final boolean enabled;
 
-        FetchResult(PayloadEnvelope envelope, boolean shadeEnabled, boolean playing) {
+        FetchResult(PayloadEnvelope envelope, boolean shadeEnabled, boolean playing,
+                    boolean enabled) {
             this.envelope = envelope;
             this.shadeEnabled = shadeEnabled;
             this.playing = playing;
+            this.enabled = enabled;
         }
     }
 
@@ -434,7 +446,8 @@ final class SystemUiHook {
                     data);
             boolean shadeEnabled = bundle.getBoolean(BridgeService.KEY_SHADE_ENABLED, false);
             boolean playing = bundle.getBoolean(BridgeService.KEY_PLAYING, false);
-            return new FetchResult(env, shadeEnabled, playing);
+            return new FetchResult(env, shadeEnabled, playing,
+                    bundle.getBoolean(BridgeService.KEY_ENABLED, true));
         }
 
         byte[] data = bundle.getByteArray(BridgeService.KEY_DATA);
@@ -450,7 +463,8 @@ final class SystemUiHook {
                 data);
         boolean shadeEnabled = bundle.getBoolean(BridgeService.KEY_SHADE_ENABLED, false);
         boolean playing = bundle.getBoolean(BridgeService.KEY_PLAYING, false);
-        return new FetchResult(env, shadeEnabled, playing);
+        return new FetchResult(env, shadeEnabled, playing,
+                    bundle.getBoolean(BridgeService.KEY_ENABLED, true));
     }
 
     private static byte[] readSharedMemory(Bundle bundle) throws Exception {

@@ -85,6 +85,15 @@ public class MainActivity extends Activity {
         Button grant = findViewById(R.id.grantButton);
         grant.setOnClickListener(v -> startActivity(
                 new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)));
+        Switch masterSwitch = findViewById(R.id.masterSwitch);
+        SharedPreferences masterPrefs = getSharedPreferences(PREFS, MODE_PRIVATE);
+        masterSwitch.setChecked(masterPrefs.getBoolean("motionart_enabled", true));
+        masterSwitch.setOnCheckedChangeListener((button, checked) -> {
+            masterPrefs.edit().putBoolean("motionart_enabled", checked).apply();
+            status.setText(checked
+                    ? "MotionArt enabled."
+                    : "MotionArt disabled. Stock artwork will be restored everywhere.");
+        });
         Switch shadeSwitch = findViewById(R.id.shadeSwitch);
         SharedPreferences shadePrefs = getSharedPreferences(PREFS, MODE_PRIVATE);
         shadeSwitch.setChecked(shadePrefs.getBoolean("shade_enabled", false));
