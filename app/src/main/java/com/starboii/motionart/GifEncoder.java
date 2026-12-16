@@ -103,6 +103,9 @@ final class GifEncoder {
             writer.write(prefix, codeSize);
             table.put(key, nextCode);
             nextCode++;
+            // The decoder's table lags ours by one entry (it cannot add a
+            // code until it has read a previous one), so we widen one code
+            // later than a naive reader would expect: nextCode > limit.
             if (nextCode > (1 << codeSize) && codeSize < 12) {
                 codeSize++;
             }
