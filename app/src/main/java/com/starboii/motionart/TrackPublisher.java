@@ -76,6 +76,12 @@ final class TrackPublisher {
                     Log.i(TAG, "provider: no verified cover for key=" + identity.trackKey);
                     return;
                 }
+                TrackIdentity nowCurrent = PlaybackListenerService.currentIdentity();
+                if (nowCurrent == null || !nowCurrent.trackKey.equals(identity.trackKey)) {
+                    // Track changed while fetching: this cover is stale.
+                    Log.i(TAG, "provider result discarded, track changed: " + identity.trackKey);
+                    return;
+                }
                 long generation = counter.next();
                 PayloadEnvelope env = PayloadEnvelope.create(
                         generation, identity.trackKey, PayloadEnvelope.FORMAT_JPEG, jpeg);
