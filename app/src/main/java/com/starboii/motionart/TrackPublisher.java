@@ -42,15 +42,16 @@ final class TrackPublisher {
         if (identity == null || identity.trackKey.equals(lastPublishedKey)) return;
         lastPublishedKey = identity.trackKey;
 
+        PayloadEnvelope baked = cache.getVariant(identity.trackKey, BAKED);
+        if (baked != null && PayloadEnvelope.FORMAT_GIF.equals(baked.format)) {
+            GifHeader.validateForTransport(baked.format, baked.data);
+            publish(baked, "baked");
+            return;
+        }
         PayloadEnvelope cached = cache.get(identity.trackKey);
         if (cached != null && PayloadEnvelope.FORMAT_JPEG.equals(cached.format)) {
             GifHeader.validateForTransport(cached.format, cached.data);
-            long generation = counter.next();
-            PayloadEnvelope toPublish = PayloadEnvelope.create(
-                    generation, identity.trackKey, cached.format, cached.data);
-            boolean stored = LatestArtwork.put(toPublish);
-            Log.i(TAG, "published track key=" + identity.trackKey + " gen=" + generation
-                    + " fromCache=true stored=" + stored);
+            publish(cached, "cache");
             return;
         }
 
@@ -58,6 +59,52 @@ final class TrackPublisher {
         // stays on screen while the provider fetch runs.
         Log.i(TAG, "track key=" + identity.trackKey + " no cached cover, fetching provider");
         scheduleProviderFetch(identity);
+    }
+
+    private static final String BAKED = "baked";
+
+    private void publish(PayloadEnvelope payload, String via) {
+        long generation = counter.next();
+        try {
+            PayloadEnvelope toPublish = PayloadEnvelope.create(
+                    generation, payload.trackKey, payload.format, payload.data);
+            boolean stored = LatestArtwork.put(toPublish);
+            Log.i(TAG, "published track key=" + payload.trackKey + " gen=" + generation
+                    + " via=" + via + " stored=" + stored);
+        } catch (Exception e) {
+            Log.w(TAG, "publish failed key=" + payload.trackKey, e);
+        }
+    }
+
+    /**
+     * Renders our own looping animation from the static cover and stores it
+     * as the track's baked variant. Failure is harmless: the static cover
+     * stays in use.
+     */
+    private void bakeInBackground(TrackIdentity identity, byte[] jpeg) {
+        providerExecutor.execute(() -> {
+            try {
+                android.graphics.Bitmap cover = android.graphics.BitmapFactory
+                        .decodeByteArray(jpeg, 0, jpeg.length);
+                if (cover == null) return;
+                byte[] gif;
+                try {
+                    gif = ArtworkBaker.bake(cover);
+                } finally {
+                    cover.recycle();
+                }
+                long generation = counter.next();
+                PayloadEnvelope env = PayloadEnvelope.create(
+                        generation, identity.trackKey, PayloadEnvelope.FORMAT_GIF, gif);
+                cache.putVariant(env, BAKED);
+                boolean stored = LatestArtwork.put(env);
+                Log.i(TAG, "baked artwork published key=" + identity.trackKey
+                        + " gen=" + generation + " bytes=" + gif.length
+                        + " stored=" + stored);
+            } catch (Throwable t) {
+                Log.w(TAG, "bake failed key=" + identity.trackKey, t);
+            }
+        });
     }
 
     private void scheduleProviderFetch(TrackIdentity identity) {
@@ -85,6 +132,7 @@ final class TrackPublisher {
                 Log.i(TAG, "provider artwork published key=" + identity.trackKey
                         + " gen=" + generation + " bytes=" + jpeg.length
                         + " stored=" + stored);
+                bakeInBackground(identity, jpeg);
             } catch (Throwable t) {
                 Log.w(TAG, "provider fetch failed key=" + identity.trackKey, t);
             }

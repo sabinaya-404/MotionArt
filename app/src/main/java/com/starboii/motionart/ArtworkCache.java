@@ -67,7 +67,25 @@ final class ArtworkCache {
     }
 
     synchronized PayloadEnvelope put(PayloadEnvelope env) throws Exception {
-        String fileName = CacheEntryCodec.fileNameFor(env.trackKey);
+        return putAt(env, env.trackKey);
+    }
+
+    /**
+     * Stores a derived rendition (for example the baked animation) beside
+     * the track's main entry. The envelope keeps the real track key so
+     * SystemUI's track validation is unchanged; only the file name differs.
+     */
+    synchronized PayloadEnvelope putVariant(PayloadEnvelope env, String variant)
+            throws Exception {
+        return putAt(env, env.trackKey + "|" + variant);
+    }
+
+    synchronized PayloadEnvelope getVariant(String trackKey, String variant) {
+        return getAt(trackKey, trackKey + "|" + variant);
+    }
+
+    private PayloadEnvelope putAt(PayloadEnvelope env, String storageKey) throws Exception {
+        String fileName = CacheEntryCodec.fileNameFor(storageKey);
         byte[] encoded = CacheEntryCodec.encode(env, cipher);
         File temp = new File(dir, fileName + ".tmp");
         File target = new File(dir, fileName);
@@ -88,7 +106,11 @@ final class ArtworkCache {
     }
 
     synchronized PayloadEnvelope get(String trackKey) {
-        String fileName = CacheEntryCodec.fileNameFor(trackKey);
+        return getAt(trackKey, trackKey);
+    }
+
+    private PayloadEnvelope getAt(String expectedTrackKey, String storageKey) {
+        String fileName = CacheEntryCodec.fileNameFor(storageKey);
         CacheIndex.Entry entry = index.get(fileName);
         if (entry == null) return null;
 
@@ -101,7 +123,7 @@ final class ArtworkCache {
         try {
             byte[] encoded = Files.readAllBytes(new File(dir, fileName).toPath());
             PayloadEnvelope env = CacheEntryCodec.decode(encoded, cipher);
-            if (!env.trackKey.equals(trackKey)) {
+            if (!env.trackKey.equals(expectedTrackKey)) {
                 Log.w(TAG, "cache entry track mismatch, deleting: " + fileName);
                 deleteEntry(fileName);
                 persistIndex();
