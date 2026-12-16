@@ -23,7 +23,7 @@ Out of scope: detailed design, IPC protocol selection, cache format and limits, 
 ### 1.4 Owner-approved directions applied
 
 1. Pipeline-first development: synthetic artwork validates the integration before any third-party provider work.
-2. Cache size and expiration values: deferred until cache architecture is understood (TBD, §5).
+2. Cache size and expiration values: deferred until cache architecture is understood (TBD, §5). Implemented values are recorded with FR-034 and FR-035.
 3. Repository home: the existing local MotionArt repository, confirmed.
 4. Initial rendering experiment: native Android `AnimatedImageDrawable` with animated GIF/WebP. Approved as an experiment, not as the final rendering architecture.
 5. Target: Redmi Note 11 4G (`spes`), Xiaomi.eu HyperOS 1, Android 13/API 33, build `V816.0.11.0.TGKMIXM`.
@@ -65,9 +65,9 @@ Priorities: MUST = v1 fails without it; SHOULD = important, not a blocker; COULD
 | FR-007 | MotionArt shall resolve artwork candidates for the current track key through a provider abstraction, so sources can be added or removed without changing detection or rendering. | MUST (structure); provider contents DEFERRED per FR-034 | Static inspection; unit test with fake provider |
 | FR-008 | MotionArt shall validate every candidate against the current track's metadata before use. A candidate whose title or artist does not match the playing track shall be rejected. | MUST | Unit test (matching rules); on-device test with wrong candidate |
 | FR-009 | MotionArt shall reject uncertain matches: when metadata is insufficient to verify a candidate (FR-003), no animated artwork is shown for that track. | MUST | Unit test; on-device test |
-| FR-010 | MotionArt shall support synthetic artwork: locally supplied animated artwork with known metadata, usable end-to-end (discovery, validation, cache, display) without network access. | MUST | On-device test in offline/synthetic mode |
+| FR-010 | MotionArt shall support synthetic artwork: locally supplied animated artwork with known metadata, usable end-to-end (discovery, validation, cache, display) without network access. Superseded for publishing: synthetic payloads are no longer published — a cache miss leaves stock artwork in place until a real cover arrives (see `docs/decision.md`, 2026-12-16). Synthetic data remains in tests only. | MUST | On-device test in offline/synthetic mode |
 | FR-011 | MotionArt shall fall back to stock artwork whenever no valid animated candidate exists, validation fails, retrieval fails, or the candidate format cannot be rendered. Fallback is a normal path, not an error state. | MUST | On-device test; failure injection |
-| FR-012 | MotionArt shall validate candidate format and bounds (decodable animated image within configured size limits, limits TBD per §5) before transfer to SystemUI. Oversized or undecodable candidates are rejected in the companion, never inside SystemUI. | MUST | Unit test; failure injection |
+| FR-012 | MotionArt shall validate candidate format and bounds (decodable animated image within configured size limits: 2048 px per dimension, 600 frames, 16 MB per payload) before transfer to SystemUI. Oversized or undecodable candidates are rejected in the companion, never inside SystemUI. | MUST | Unit test; failure injection |
 | FR-013 | MotionArt shall not fetch artwork whose provider terms prohibit the intended retrieval or caching. A provider becomes usable only after its terms are recorded as permitting download, local caching, and display (see `docs/03-architecture/provider-terms.md`). Cover Art Archive (static) is recorded and adopted; animated sources remain unadopted. | MUST | Static inspection of provider-terms record |
 
 ### 4.3 SystemUI integration
@@ -112,8 +112,8 @@ Priorities: MUST = v1 fails without it; SHOULD = important, not a blocker; COULD
 |---|---|---|---|
 | FR-032 | MotionArt shall cache artwork locally on the device, in app-private storage only. No artwork is written to shared/public storage. | MUST | Static inspection; on-device file inspection |
 | FR-033 | Cached artwork shall be encrypted at rest with an Android Keystore-managed key. Plaintext artwork bytes shall not be written to disk at any point in the caching path. (Algorithm and format: architecture decision; AES-256-GCM is the charter's PROPOSED candidate.) | MUST | Static inspection; on-device file inspection (ciphertext only) |
-| FR-034 | The cache shall be bounded in total size and per-entry size, with automatic eviction, under limits TBD (Q2). Exceeding a limit evicts older entries; it never fails playback or SystemUI. | MUST (bounded/eviction behaviour); numeric limits DEFERRED | Unit test (eviction logic); on-device test at configured limit |
-| FR-035 | Cache entries shall expire after a defined expiration period (TBD, Q2) and expired entries shall be treated as absent and removed. This requirement does not establish a user-facing setting for the period. | MUST (expiry behaviour); period DEFERRED | Unit test; on-device test with short expiry |
+| FR-034 | The cache shall be bounded in total size (64 MB) and per-entry size (16 MB payload cap), with automatic eviction. Exceeding a limit evicts older entries; it never fails playback or SystemUI. | MUST | Unit test (eviction logic); on-device test at configured limit |
+| FR-035 | Cache entries shall expire after 30 days and expired entries shall be treated as absent and removed. This requirement does not establish a user-facing setting for the period. | MUST | Unit test; on-device test with short expiry |
 | FR-036 | Corrupted, undecryptable, truncated, or version-mismatched cache entries shall be discarded safely and treated as cache misses. Corruption must never crash the companion or SystemUI, and must never surface as wrong artwork. | MUST | Failure injection (corrupt entries) |
 | FR-037 | Cached artwork shall be excluded from Android backup and device transfer. Restoring a backup shall not restore artwork entries. | MUST | On-device test (backup inspection) |
 | FR-038 | The cache shall be keyed so artwork for one track can never be served for a different track without passing FR-008 validation against the stored candidate's metadata. Provider or format changes invalidate affected entries. | MUST | Unit test; failure injection (swapped entries) |
