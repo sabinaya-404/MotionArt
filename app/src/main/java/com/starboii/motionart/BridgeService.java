@@ -78,6 +78,10 @@ public class BridgeService extends Service {
                 return null;
             }
             PayloadEnvelope env = LatestArtwork.get();
+            if (env == null && PlaybackListenerService.currentIdentity() == null) {
+                // No live session: never resurrect an old cached track.
+                return null;
+            }
             if (env == null) {
                 // Companion process restarted: fall back to the encrypted
                 // cache on disk and repopulate memory from it.

@@ -97,6 +97,8 @@ final class SystemUiHook {
         public void onServiceConnected(ComponentName name, IBinder service) {
             bridge = IMotionArtBridge.Stub.asInterface(service);
             Diag.log("bridge connected");
+            writeHealth();
+            scheduleFetch();
         }
 
         @Override
@@ -149,7 +151,8 @@ final class SystemUiHook {
                     Object result = chain.proceed();
                     if (!FailureGuard.isDisabled("artwork-attach")) {
                         try {
-                            applyArtwork(chain.getArg(0), null);
+                            Object md = lastMediaData != null ? lastMediaData.get() : null;
+                            applyArtwork(chain.getArg(0), md);
                         } catch (Throwable t) {
                             Reflect.onRuntimeFailure("artwork-attach",
                                     "callback attachPlayer, after: apply artwork", t);

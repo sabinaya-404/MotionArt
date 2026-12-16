@@ -115,7 +115,15 @@ public class PlaybackListenerService extends NotificationListenerService {
         try {
             List<MediaController> controllers =
                     sessionManager.getActiveSessions(listenerComponent);
-            MediaController next = controllers.isEmpty() ? null : controllers.get(0);
+            MediaController next = null;
+            for (MediaController candidate : controllers) {
+                PlaybackState s = candidate.getPlaybackState();
+                if (s != null && s.getState() == PlaybackState.STATE_PLAYING) {
+                    next = candidate;
+                    break;
+                }
+            }
+            if (next == null && !controllers.isEmpty()) next = controllers.get(0);
             if (next == activeController) {
                 updateFromController(next);
                 return;
