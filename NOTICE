@@ -14,6 +14,8 @@ This product includes third-party software:
   Used as a compile-only dependency.
 - android-gif-drawable (pl.droidsonroids.gif:android-gif-drawable),
   MIT Licence. See the dependency itself for the full licence text.
+  Its runtime transitive dependency ReLinker
+  (com.getkeepsafe.relinker:relinker) is Apache License, Version 2.0.
 
 No source code from the following projects is included in this project.
 They were studied for behaviour and ideas only: BitChord (GPL-3.0),
