@@ -190,8 +190,9 @@ final class SystemUiHook {
                                       long generation, boolean animate) {
         if (needsSwap(albumView.getDrawable(), anim)) {
             synchronized (ORIGINALS) {
-                if (!ORIGINALS.containsKey(albumView)) {
-                    ORIGINALS.put(albumView, albumView.getDrawable());
+                Drawable current = albumView.getDrawable();
+                if (SurfacePolicy.shouldCaptureOriginal(current, ipcDrawable, synthetic)) {
+                    ORIGINALS.put(albumView, current);
                 }
             }
             albumView.setImageDrawable(anim);
