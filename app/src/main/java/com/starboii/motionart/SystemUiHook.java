@@ -90,9 +90,6 @@ final class SystemUiHook {
     private static final Set<ImageView> DETACH_STOP_VIEWS =
             Collections.synchronizedSet(Collections.newSetFromMap(new WeakHashMap<>()));
 
-    private static final int MAX_DECODED_DIMENSION = 2048;
-    private static final int MAX_DECODED_FRAMES = 600;
-
     private static final ServiceConnection BRIDGE_CONNECTION = new ServiceConnection() {
         @Override
         public void onServiceConnected(ComponentName name, IBinder service) {
@@ -351,8 +348,8 @@ final class SystemUiHook {
             bounds.inJustDecodeBounds = true;
             BitmapFactory.decodeByteArray(env.data, 0, env.data.length, bounds);
             if (bounds.outWidth <= 0 || bounds.outHeight <= 0
-                    || bounds.outWidth > MAX_DECODED_DIMENSION
-                    || bounds.outHeight > MAX_DECODED_DIMENSION) {
+                    || bounds.outWidth > GifHeader.MAX_DIMENSION
+                    || bounds.outHeight > GifHeader.MAX_DIMENSION) {
                 throw new IllegalArgumentException("jpeg out of bounds: "
                         + bounds.outWidth + "x" + bounds.outHeight);
             }
@@ -364,7 +361,7 @@ final class SystemUiHook {
         // GIF: reject by header dimensions/frame count before the decoder
         // allocates anything for this payload.
         GifHeader.Info info = GifHeader.parse(env.data);
-        GifHeader.requireWithinLimits(info, MAX_DECODED_DIMENSION, MAX_DECODED_FRAMES);
+        GifHeader.requireWithinLimits(info, GifHeader.MAX_DIMENSION, GifHeader.MAX_FRAMES);
         GifDrawable drawable = new GifDrawable(env.data);
         Diag.log("gif decoded " + info.width() + "x" + info.height()
                 + " frames=" + drawable.getNumberOfFrames());
@@ -376,8 +373,8 @@ final class SystemUiHook {
         int h = drawable.getIntrinsicHeight();
         int frames = drawable instanceof GifDrawable
                 ? ((GifDrawable) drawable).getNumberOfFrames() : 1;
-        if (w <= 0 || h <= 0 || w > MAX_DECODED_DIMENSION || h > MAX_DECODED_DIMENSION
-                || frames > MAX_DECODED_FRAMES) {
+        if (w <= 0 || h <= 0 || w > GifHeader.MAX_DIMENSION || h > GifHeader.MAX_DIMENSION
+                || frames > GifHeader.MAX_FRAMES) {
             throw new IllegalArgumentException(
                     "decoded artwork out of bounds: " + w + "x" + h + ", frames=" + frames);
         }
