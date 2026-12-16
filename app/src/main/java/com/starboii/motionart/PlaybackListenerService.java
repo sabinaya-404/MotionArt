@@ -68,10 +68,6 @@ public class PlaybackListenerService extends NotificationListenerService {
         return currentPlaying;
     }
 
-    static String currentPackage() {
-        return currentPackage;
-    }
-
     @Override
     public void onListenerConnected() {
         super.onListenerConnected();
