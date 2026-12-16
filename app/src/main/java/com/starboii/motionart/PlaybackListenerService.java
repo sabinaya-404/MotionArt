@@ -11,6 +11,7 @@ import android.os.Looper;
 import android.service.notification.NotificationListenerService;
 import android.util.Log;
 
+import java.util.ArrayList;
 import java.util.List;
 
 /**
@@ -29,31 +30,34 @@ public class PlaybackListenerService extends NotificationListenerService {
     private MediaSessionManager sessionManager;
     private ComponentName listenerComponent;
     private MediaController activeController;
+    // Every controller we hold a callback on, matched by session token:
+    // getActiveSessions returns fresh wrapper instances on each call.
+    private final List<MediaController> registeredControllers = new ArrayList<>();
     private TrackPublisher publisher;
     private String lastLoggedState = "";
 
     private final MediaSessionManager.OnActiveSessionsChangedListener sessionsChanged =
             controllers -> refreshActiveController();
 
+    // Registered on every active controller, not just the selected one:
+    // another player starting playback must be able to take over, which
+    // only refreshActiveController (preferring STATE_PLAYING) can decide.
     private final MediaController.Callback controllerCallback = new MediaController.Callback() {
         @Override
         public void onMetadataChanged(MediaMetadata metadata) {
-            updateFromController(activeController);
+            refreshActiveController();
         }
 
         @Override
         public void onPlaybackStateChanged(PlaybackState state) {
-            updateFromController(activeController);
+            refreshActiveController();
         }
 
         @Override
         public void onSessionDestroyed() {
-            detachController();
-            currentIdentity = null;
-            currentPlaying = false;
-            currentPackage = null;
-            LatestArtwork.clear();
-            if (publisher != null) publisher.resetSession();
+            // That session leaves the active list; refresh picks any
+            // remaining session or clears state when none are left.
+            refreshActiveController();
             Log.i(TAG, "media session destroyed");
         }
     };
@@ -124,19 +128,20 @@ public class PlaybackListenerService extends NotificationListenerService {
                 }
             }
             if (next == null && !controllers.isEmpty()) next = controllers.get(0);
-            if (next == activeController) {
-                updateFromController(next);
+            syncRegistrations(controllers);
+            if (sameSession(next, activeController)) {
+                if (next != null) updateFromController(next);
                 return;
             }
-            detachController();
             activeController = next;
             if (next != null) {
-                next.registerCallback(controllerCallback, new Handler(Looper.getMainLooper()));
                 updateFromController(next);
             } else {
                 currentIdentity = null;
                 currentPlaying = false;
                 currentPackage = null;
+                LatestArtwork.clear();
+                if (publisher != null) publisher.resetSession();
                 Log.i(TAG, "no active media session");
             }
         } catch (Throwable t) {
@@ -145,13 +150,55 @@ public class PlaybackListenerService extends NotificationListenerService {
     }
 
     private void detachController() {
-        if (activeController != null) {
+        for (MediaController controller : registeredControllers) {
             try {
-                activeController.unregisterCallback(controllerCallback);
+                controller.unregisterCallback(controllerCallback);
             } catch (Throwable ignored) {
             }
-            activeController = null;
         }
+        registeredControllers.clear();
+        activeController = null;
+    }
+
+    /** Keeps callback registrations in step with the sessions that exist. */
+    private void syncRegistrations(List<MediaController> controllers) {
+        registeredControllers.removeIf(registered -> {
+            boolean stillActive = false;
+            for (MediaController controller : controllers) {
+                if (sameSession(registered, controller)) {
+                    stillActive = true;
+                    break;
+                }
+            }
+            if (!stillActive) {
+                try {
+                    registered.unregisterCallback(controllerCallback);
+                } catch (Throwable ignored) {
+                }
+            }
+            return !stillActive;
+        });
+        Handler handler = null;
+        for (MediaController controller : controllers) {
+            boolean alreadyRegistered = false;
+            for (MediaController registered : registeredControllers) {
+                if (sameSession(registered, controller)) {
+                    alreadyRegistered = true;
+                    break;
+                }
+            }
+            if (!alreadyRegistered) {
+                if (handler == null) handler = new Handler(Looper.getMainLooper());
+                controller.registerCallback(controllerCallback, handler);
+                registeredControllers.add(controller);
+            }
+        }
+    }
+
+    private static boolean sameSession(MediaController a, MediaController b) {
+        if (a == b) return true;
+        if (a == null || b == null) return false;
+        return a.getSessionToken().equals(b.getSessionToken());
     }
 
     private void updateFromController(MediaController controller) {
