@@ -27,26 +27,4 @@ public class SurfacePolicyTest {
         assertFalse(SurfacePolicy.shouldAnimate(false, true, false)); // shade opted-in paused
         assertFalse(SurfacePolicy.shouldAnimate(false, false, true)); // shade default
     }
-
-    @Test
-    public void capturesOriginalOnlyWhenStockIsShowing() {
-        Object ours = new Object();
-        Object other = new Object();
-        Object stock = new Object();
-        assertTrue(SurfacePolicy.shouldCaptureOriginal(stock, ours, other));
-        assertTrue(SurfacePolicy.shouldCaptureOriginal(null, ours, other));
-        assertFalse(SurfacePolicy.shouldCaptureOriginal(ours, ours, other));
-        assertFalse(SurfacePolicy.shouldCaptureOriginal(other, ours, other));
-    }
-
-    @Test
-    public void detectsOurAnimatedDrawables() {
-        Object ours = new Object();
-        Object other = new Object();
-        Object stock = new Object();
-        assertTrue(SurfacePolicy.isAppliedDrawable(ours, ours, other));
-        assertTrue(SurfacePolicy.isAppliedDrawable(other, ours, other));
-        assertFalse(SurfacePolicy.isAppliedDrawable(stock, ours, other));
-        assertFalse(SurfacePolicy.isAppliedDrawable(null, ours, other));
-    }
 }

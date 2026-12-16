@@ -60,6 +60,10 @@ final class SystemUiHook {
     /** Stock drawable per album view, captured before our first swap on it. */
     private static final Map<ImageView, Drawable> ORIGINALS =
             Collections.synchronizedMap(new WeakHashMap<>());
+
+    /** Every drawable we have applied; used to never mistake ours for stock. */
+    private static final Set<Drawable> OWNED =
+            Collections.synchronizedSet(Collections.newSetFromMap(new WeakHashMap<>()));
     private static volatile boolean shadeBlockLogged;
     private static volatile boolean mismatchLogged;
 
@@ -216,7 +220,7 @@ final class SystemUiHook {
         if (needsSwap(albumView.getDrawable(), anim)) {
             synchronized (ORIGINALS) {
                 Drawable current = albumView.getDrawable();
-                if (SurfacePolicy.shouldCaptureOriginal(current, ipcDrawable, null)) {
+                if (!OWNED.contains(current)) {
                     ORIGINALS.put(albumView, current);
                 }
             }
@@ -273,6 +277,7 @@ final class SystemUiHook {
                 } else if (fetchGuard.tryAccept(env.generation)) {
                     anim = decodePayload(env);
                     checkDecodedBounds(anim);
+                    OWNED.add(anim);
                     ipcDrawable = anim;
                     ipcGeneration = env.generation;
                     ipcTrackKey = env.trackKey;
@@ -369,8 +374,8 @@ final class SystemUiHook {
      */
     private static void restoreStock(ImageView albumView) {
         Drawable current = albumView.getDrawable();
-        if (SurfacePolicy.isAppliedDrawable(current, ipcDrawable, null)) {
-            stop(ifAnimatable(ipcDrawable));
+        if (OWNED.contains(current)) {
+            stop(ifAnimatable(current));
             Drawable original = ORIGINALS.get(albumView);
             if (original != null && current != original) {
                 albumView.setImageDrawable(original);
@@ -413,9 +418,9 @@ final class SystemUiHook {
 
             @Override
             public void onViewDetachedFromWindow(View v) {
-                if (SurfacePolicy.isAppliedDrawable(
-                        albumView.getDrawable(), ipcDrawable, null)) {
-                    stop(ifAnimatable(ipcDrawable));
+                Drawable current = albumView.getDrawable();
+                if (OWNED.contains(current)) {
+                    stop(ifAnimatable(current));
                 }
             }
         });

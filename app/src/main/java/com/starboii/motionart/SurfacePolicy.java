@@ -21,16 +21,4 @@ final class SurfacePolicy {
         return playing && shouldApply(deviceLocked, shadeEnabled);
     }
 
-    /**
-     * True when the view currently shows native stock artwork, so it is
-     * worth remembering as the restore target before swapping ours in.
-     */
-    static boolean shouldCaptureOriginal(Object current, Object first, Object second) {
-        return !isAppliedDrawable(current, first, second);
-    }
-
-    /** True when the view currently shows one of our animated drawables. */
-    static boolean isAppliedDrawable(Object current, Object first, Object second) {
-        return current != null && (current == first || current == second);
-    }
 }
