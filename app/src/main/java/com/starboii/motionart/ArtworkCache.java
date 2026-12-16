@@ -105,8 +105,8 @@ final class ArtworkCache {
             persistIndex();
             return env;
         } catch (Exception e) {
-            if (isAuthenticationFailure(e)) {
-                Log.w(TAG, "cache entry failed authentication, deleting: " + fileName, e);
+            if (isAuthenticationFailure(e) || e instanceof java.io.IOException) {
+                Log.w(TAG, "cache entry unreadable, deleting: " + fileName, e);
                 deleteEntry(fileName);
                 persistIndex();
             } else {
