@@ -61,6 +61,7 @@ final class SystemUiHook {
     private static final Map<ImageView, Drawable> ORIGINALS =
             Collections.synchronizedMap(new WeakHashMap<>());
     private static volatile boolean shadeBlockLogged;
+    private static volatile boolean mismatchLogged;
 
     private static final ExecutorService FETCH_EXECUTOR = Executors.newCachedThreadPool(r -> {
         Thread t = new Thread(r, "MotionArtFetch");
@@ -198,7 +199,10 @@ final class SystemUiHook {
         if (mediaData != null) {
             String currentKey = mediaTrackKey(mediaData);
             if (currentKey == null || !currentKey.equals(ipcTrackKey)) {
-                Diag.log("cached artwork does not match current track, keeping stock");
+                if (!mismatchLogged) {
+                    mismatchLogged = true;
+                    Diag.log("cached artwork does not match current track, keeping stock");
+                }
                 restoreStock(albumView);
                 return;
             }
@@ -224,6 +228,7 @@ final class SystemUiHook {
             writeHealth();
         }
         shadeBlockLogged = false;
+        mismatchLogged = false;
         if (anim instanceof Animatable) {
             if (animate) {
                 ((Animatable) anim).start();
@@ -255,7 +260,10 @@ final class SystemUiHook {
                 if (mdNow != null) {
                     String currentKey = mediaTrackKey(mdNow);
                     if (currentKey == null || !currentKey.equals(env.trackKey)) {
-                        Diag.log("ipc payload track mismatch, keeping stock");
+                        if (!mismatchLogged) {
+                            mismatchLogged = true;
+                            Diag.log("ipc payload track mismatch, keeping stock");
+                        }
                         return;
                     }
                 }
@@ -280,6 +288,10 @@ final class SystemUiHook {
                         Object mdPost = lastMediaData != null ? lastMediaData.get() : null;
                         String postKey = mdPost != null ? mediaTrackKey(mdPost) : null;
                         if (postKey != null && !postKey.equals(env.trackKey)) {
+                            if (!mismatchLogged) {
+                                mismatchLogged = true;
+                                Diag.log("ipc payload track mismatch, keeping stock");
+                            }
                             restoreStock(view);
                         } else if (!lastEnabled) {
                             restoreStock(view);
