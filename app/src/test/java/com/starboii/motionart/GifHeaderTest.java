@@ -76,6 +76,18 @@ public class GifHeaderTest {
     }
 
     @Test
+    public void transportGateIgnoresNonGifAndRejectsOversizedGif() throws Exception {
+        byte[] jpeg = new byte[]{(byte) 0xFF, (byte) 0xD8, (byte) 0xFF, 1, 2};
+        GifHeader.validateForTransport(PayloadEnvelope.FORMAT_JPEG, jpeg);
+        GifHeader.validateForTransport(PayloadEnvelope.FORMAT_GIF, gif(320, 240, 2));
+        assertThrows(IllegalArgumentException.class,
+                () -> GifHeader.validateForTransport(
+                        PayloadEnvelope.FORMAT_GIF, gif(2049, 10, 1)));
+        assertThrows(IOException.class,
+                () -> GifHeader.validateForTransport(PayloadEnvelope.FORMAT_GIF, jpeg));
+    }
+
+    @Test
     public void globalColorTableIsSkipped() throws Exception {
         byte[] base = gif(64, 64, 1);
         // Insert a 2-colour GCT (6 bytes) after the 7-byte LSD and set the flag.

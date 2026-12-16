@@ -44,6 +44,7 @@ final class TrackPublisher {
 
         PayloadEnvelope cached = cache.get(identity.trackKey);
         if (cached != null && PayloadEnvelope.FORMAT_JPEG.equals(cached.format)) {
+            GifHeader.validateForTransport(cached.format, cached.data);
             long generation = counter.next();
             PayloadEnvelope toPublish = PayloadEnvelope.create(
                     generation, identity.trackKey, cached.format, cached.data);
@@ -75,6 +76,7 @@ final class TrackPublisher {
                     Log.i(TAG, "provider result discarded, track changed: " + identity.trackKey);
                     return;
                 }
+                GifHeader.validateForTransport(PayloadEnvelope.FORMAT_JPEG, jpeg);
                 long generation = counter.next();
                 PayloadEnvelope env = PayloadEnvelope.create(
                         generation, identity.trackKey, PayloadEnvelope.FORMAT_JPEG, jpeg);

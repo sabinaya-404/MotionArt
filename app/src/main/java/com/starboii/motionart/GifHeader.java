@@ -13,7 +13,22 @@ final class GifHeader {
     record Info(int width, int height, int frames) {
     }
 
+    /** Decode limits shared by the companion (pre-transfer) and the hook. */
+    static final int MAX_DIMENSION = 2048;
+    static final int MAX_FRAMES = 600;
+
     private GifHeader() {
+    }
+
+    /**
+     * Companion-side gate: anything other than a GIF passes untouched;
+     * a GIF must be parseable and within the limits before it may be
+     * cached or handed to SystemUI.
+     */
+    static void validateForTransport(String format, byte[] data) throws IOException {
+        if (!PayloadEnvelope.FORMAT_GIF.equals(format)) return;
+        Info info = parse(data);
+        requireWithinLimits(info, MAX_DIMENSION, MAX_FRAMES);
     }
 
     static Info parse(byte[] data) throws IOException {
