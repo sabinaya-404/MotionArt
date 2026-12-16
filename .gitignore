@@ -4,6 +4,12 @@ local.properties
 *.jks
 *.keystore
 google-services.json
+.env
+.env.*
+*.pem
+*.p12
+*.pfx
+*.key
 app/build/
 build/
 captures/
