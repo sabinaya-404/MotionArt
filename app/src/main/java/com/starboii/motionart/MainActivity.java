@@ -29,21 +29,26 @@ public class MainActivity extends Activity {
     private void refreshBakedPreview(TrackIdentity identity) {
         android.widget.ImageView preview = findViewById(R.id.bakedPreview);
         if (preview == null) return;
-        if (identity == null) {
-            preview.setImageDrawable(null);
-            return;
-        }
-        try {
-            PayloadEnvelope baked = ArtworkCache.getInstance(this)
-                    .getVariant(identity.trackKey, ArtworkCache.BAKED_VARIANT);
-            if (baked == null) {
-                preview.setImageDrawable(null);
-            } else {
-                preview.setImageDrawable(new pl.droidsonroids.gif.GifDrawable(baked.data));
+        pl.droidsonroids.gif.GifDrawable next = null;
+        if (identity != null) {
+            try {
+                PayloadEnvelope baked = ArtworkCache.getInstance(this)
+                        .getVariant(identity.trackKey, ArtworkCache.BAKED_VARIANT);
+                if (baked != null) {
+                    next = new pl.droidsonroids.gif.GifDrawable(baked.data);
+                    next.start();
+                }
+            } catch (Throwable t) {
+                next = null;
             }
-        } catch (Throwable t) {
-            preview.setImageDrawable(null);
         }
+        // Release the previous preview's native resources before swapping.
+        android.graphics.drawable.Drawable previous = preview.getDrawable();
+        if (previous instanceof pl.droidsonroids.gif.GifDrawable
+                && previous != next) {
+            ((pl.droidsonroids.gif.GifDrawable) previous).recycle();
+        }
+        preview.setImageDrawable(next);
     }
 
     private void refreshHookHealth() {
