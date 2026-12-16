@@ -4,6 +4,7 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertThrows;
+import static org.junit.Assert.assertTrue;
 
 import java.util.List;
 
@@ -84,6 +85,22 @@ public class MusicBrainzParserTest {
                 MusicBrainzParser.selectRelease(candidates, identity);
         assertNotNull(release);
         assertEquals("mm-food", release.id());
+    }
+
+    @Test
+    public void escapesQuotesAndBackslashesInQueryTerms() {
+        assertEquals("say \\\"hi\\\" \\\\ now",
+                MusicBrainzParser.escapeQueryTerm("say \"hi\" \\ now"));
+        assertEquals("", MusicBrainzParser.escapeQueryTerm(null));
+    }
+
+    @Test
+    public void errorFieldDetectionIgnoresTracksTitledError() {
+        assertTrue(MusicBrainzParser.hasErrorField("{\"error\":\"busy\"}"));
+        assertTrue(!MusicBrainzParser.hasErrorField(
+                "{\"recordings\":[{\"title\":\"error\"}]}"));
+        assertTrue(!MusicBrainzParser.hasErrorField(null));
+        assertTrue(!MusicBrainzParser.hasErrorField("not json"));
     }
 
     @Test

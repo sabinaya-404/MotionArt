@@ -20,6 +20,22 @@ final class MusicBrainzParser {
     private MusicBrainzParser() {
     }
 
+    /** Escapes a term for embedding inside a quoted Lucene query phrase. */
+    static String escapeQueryTerm(String s) {
+        if (s == null) return "";
+        return s.replace("\\", "\\\\").replace("\"", "\\\"");
+    }
+
+    /** True when the response is a MusicBrainz error payload. */
+    static boolean hasErrorField(String json) {
+        if (json == null) return false;
+        try {
+            return new JSONObject(json).has("error");
+        } catch (JSONException e) {
+            return false;
+        }
+    }
+
     static List<Candidate> parseRecordingSearch(String json) throws JSONException {
         JSONObject root = new JSONObject(json);
         JSONArray recordings = root.optJSONArray("recordings");

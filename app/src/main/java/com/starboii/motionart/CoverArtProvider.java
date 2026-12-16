@@ -41,11 +41,11 @@ final class CoverArtProvider {
         // back off and retry instead of treating it as "no match".
         for (int attempt = 0; attempt < 3; attempt++) {
             json = searchRecordings(identity);
-            if (json != null && !json.contains("\"error\"")) break;
+            if (json != null && !MusicBrainzParser.hasErrorField(json)) break;
             Log.i("MotionArt", "provider: musicbrainz busy (attempt " + (attempt + 1) + ")");
             if (attempt < 2) Thread.sleep(2000L * (attempt + 1));
         }
-        if (json == null || json.contains("\"error\"")) {
+        if (json == null || MusicBrainzParser.hasErrorField(json)) {
             Log.i("MotionArt", "provider: search unavailable for key=" + identity.trackKey);
             return null;
         }
@@ -68,8 +68,8 @@ final class CoverArtProvider {
 
     private static String searchRecordings(TrackIdentity identity) throws Exception {
         throttleSearch();
-        String query = "recording:\"" + identity.title + "\" AND artist:\""
-                + identity.artist + "\"";
+        String query = "recording:\"" + MusicBrainzParser.escapeQueryTerm(identity.title)
+                + "\" AND artist:\"" + MusicBrainzParser.escapeQueryTerm(identity.artist) + "\"";
         String url = Uri.parse("https://musicbrainz.org/ws/2/recording/")
                 .buildUpon()
                 .appendQueryParameter("query", query)
