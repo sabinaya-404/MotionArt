@@ -22,4 +22,13 @@ final class ProceduralMotionMath {
     static float panFractionFor(float progress) {
         return clamp01(progress) - 0.5f;
     }
+
+    /**
+     * Pixel pan offset, limited to the zoom margin so the bitmap always
+     * covers the bounds (zero pan at scale 1.0, when there is no margin).
+     */
+    static float panOffsetPx(float progress, float scaledW, float boundsW) {
+        float excess = Math.max(0f, scaledW - boundsW);
+        return panFractionFor(progress) * excess;
+    }
 }

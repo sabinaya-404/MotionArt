@@ -69,7 +69,7 @@ final class ProceduralMotionDrawable extends Drawable implements Animatable {
         float scaledW = bitmap.getWidth() * scale;
         float scaledH = bitmap.getHeight() * scale;
         float dx = bounds.left + (bounds.width() - scaledW) / 2f
-                + ProceduralMotionMath.panFractionFor(progress) * bounds.width() * 0.06f;
+                + ProceduralMotionMath.panOffsetPx(progress, scaledW, bounds.width());
         float dy = bounds.top + (bounds.height() - scaledH) / 2f;
         canvas.save();
         canvas.clipRect(bounds);
