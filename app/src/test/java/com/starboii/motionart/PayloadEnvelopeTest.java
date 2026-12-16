@@ -70,4 +70,10 @@ public class PayloadEnvelopeTest {
         assertThrows(IllegalArgumentException.class,
                 () -> PayloadEnvelope.create(1, "t", PayloadEnvelope.FORMAT_GIF, notGif));
     }
+
+    @Test
+    public void rejectsUnsupportedFormat() {
+        assertThrows(IllegalArgumentException.class,
+                () -> PayloadEnvelope.create(1, "t", "image/png", gifBytes()));
+    }
 }

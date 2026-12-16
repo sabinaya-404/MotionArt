@@ -57,6 +57,8 @@ final class PayloadEnvelope {
             requireGifHeader(data);
         } else if (FORMAT_JPEG.equals(format)) {
             requireJpegHeader(data);
+        } else {
+            throw new IllegalArgumentException("unsupported format: " + format);
         }
         return new PayloadEnvelope(generation, trackKey, format, Arrays.copyOf(data, data.length));
     }
