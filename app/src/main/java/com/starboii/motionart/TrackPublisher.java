@@ -20,7 +20,11 @@ final class TrackPublisher {
     private final GenerationCounter counter;
     private String lastPublishedKey;
     private String providerAttemptedKey;
-    private final java.util.Set<String> bakedAttempted = new java.util.HashSet<>();
+    // Tracks whose bake is currently running, so one track never bakes
+    // twice concurrently. Cleared when the bake finishes, success or
+    // failure: the cached variant itself is the guard against re-baking,
+    // and a failed or evicted bake may retry on a later play.
+    private final java.util.Set<String> bakedInFlight = new java.util.HashSet<>();
 
     private final ExecutorService providerExecutor = Executors.newCachedThreadPool(r -> {
         Thread t = new Thread(r, "MotionArtProvider");
@@ -85,8 +89,8 @@ final class TrackPublisher {
      * stays in use.
      */
     private void bakeInBackground(TrackIdentity identity, byte[] jpeg) {
-        synchronized (bakedAttempted) {
-            if (!bakedAttempted.add(identity.trackKey)) return;
+        synchronized (bakedInFlight) {
+            if (!bakedInFlight.add(identity.trackKey)) return;
         }
         providerExecutor.execute(() -> {
             try {
@@ -111,6 +115,10 @@ final class TrackPublisher {
                         + " stored=" + stored);
             } catch (Throwable t) {
                 Log.w(TAG, "bake failed key=" + identity.trackKey, t);
+            } finally {
+                synchronized (bakedInFlight) {
+                    bakedInFlight.remove(identity.trackKey);
+                }
             }
         });
     }
