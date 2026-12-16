@@ -244,15 +244,17 @@ final class SystemUiHook {
         shadeBlockLogged = false;
         mismatchLogged = false;
         if (anim instanceof Animatable) {
-            String detail = source + " animate=" + animate;
+            Animatable animatable = (Animatable) anim;
+            if (animate) {
+                animatable.start();
+            } else {
+                animatable.stop();
+            }
+            String detail = source + " animate=" + animate
+                    + " running=" + animatable.isRunning();
             if (!detail.equals(lastAnimStateLogged)) {
                 lastAnimStateLogged = detail;
-                Diag.log("animation " + (animate ? "started" : "stopped") + " for " + source);
-            }
-            if (animate) {
-                ((Animatable) anim).start();
-            } else {
-                ((Animatable) anim).stop();
+                Diag.log("animation state " + detail);
             }
         }
     }
@@ -361,9 +363,12 @@ final class SystemUiHook {
         }
         // GIF: reject by header dimensions/frame count before the decoder
         // allocates anything for this payload.
-        GifHeader.requireWithinLimits(
-                GifHeader.parse(env.data), MAX_DECODED_DIMENSION, MAX_DECODED_FRAMES);
-        return new GifDrawable(env.data);
+        GifHeader.Info info = GifHeader.parse(env.data);
+        GifHeader.requireWithinLimits(info, MAX_DECODED_DIMENSION, MAX_DECODED_FRAMES);
+        GifDrawable drawable = new GifDrawable(env.data);
+        Diag.log("gif decoded " + info.width() + "x" + info.height()
+                + " frames=" + drawable.getNumberOfFrames());
+        return drawable;
     }
 
     private static void checkDecodedBounds(Drawable drawable) {
