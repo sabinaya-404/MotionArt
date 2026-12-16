@@ -20,6 +20,7 @@ final class TrackPublisher {
     private final GenerationCounter counter;
     private String lastPublishedKey;
     private String providerAttemptedKey;
+    private final java.util.Set<String> bakedAttempted = new java.util.HashSet<>();
 
     private final ExecutorService providerExecutor = Executors.newCachedThreadPool(r -> {
         Thread t = new Thread(r, "MotionArtProvider");
@@ -52,6 +53,8 @@ final class TrackPublisher {
         if (cached != null && PayloadEnvelope.FORMAT_JPEG.equals(cached.format)) {
             GifHeader.validateForTransport(cached.format, cached.data);
             publish(cached, "cache");
+            // No baked variant yet: render one from the cached cover.
+            bakeInBackground(identity, cached.data);
             return;
         }
 
@@ -82,6 +85,9 @@ final class TrackPublisher {
      * stays in use.
      */
     private void bakeInBackground(TrackIdentity identity, byte[] jpeg) {
+        synchronized (bakedAttempted) {
+            if (!bakedAttempted.add(identity.trackKey)) return;
+        }
         providerExecutor.execute(() -> {
             try {
                 android.graphics.Bitmap cover = android.graphics.BitmapFactory
