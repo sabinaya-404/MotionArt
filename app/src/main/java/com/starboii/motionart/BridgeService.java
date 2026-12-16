@@ -86,9 +86,13 @@ public class BridgeService extends Service {
             }
             if (env == null) {
                 // Companion process restarted: fall back to the encrypted
-                // cache on disk and repopulate memory from it.
+                // cache entry for the live track and repopulate memory.
                 try {
-                    env = ArtworkCache.getInstance(BridgeService.this).getLatest();
+                    TrackIdentity current = PlaybackListenerService.currentIdentity();
+                    if (current != null) {
+                        env = ArtworkCache.getInstance(BridgeService.this)
+                                .getBestForTrack(current.trackKey);
+                    }
                 } catch (Throwable t) {
                     Log.w("MotionArt", "cache fetch failed: " + t);
                     return null;

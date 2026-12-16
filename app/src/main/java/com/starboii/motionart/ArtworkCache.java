@@ -149,10 +149,17 @@ final class ArtworkCache {
         }
     }
 
-    synchronized PayloadEnvelope getLatest() {
-        CacheIndex.Entry newest = index.newest();
-        if (newest == null) return null;
-        return get(newest.trackKey);
+    /**
+     * Best cached entry for one specific track: its baked animation when
+     * present, otherwise its static cover. Used to warm the bridge slot
+     * after a companion restart, where the track must come from the live
+     * session, never from whichever entry was accessed most recently.
+     */
+    synchronized PayloadEnvelope getBestForTrack(String trackKey) {
+        if (trackKey == null) return null;
+        PayloadEnvelope baked = getVariant(trackKey, BAKED_VARIANT);
+        if (baked != null && PayloadEnvelope.FORMAT_GIF.equals(baked.format)) return baked;
+        return get(trackKey);
     }
 
     private void maintain(long now) {
