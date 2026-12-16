@@ -70,15 +70,6 @@ final class CacheIndex {
         return totalBytes;
     }
 
-    /** Entry with the most recent access time, or null when empty. */
-    synchronized Entry newest() {
-        Entry best = null;
-        for (Entry e : entries.values()) {
-            if (best == null || e.lastAccessMs >= best.lastAccessMs) best = e;
-        }
-        return best;
-    }
-
     /**
      * File names to evict, least recently used first, until the total is
      * within the limit. The just-accessed entries sort last, so they are

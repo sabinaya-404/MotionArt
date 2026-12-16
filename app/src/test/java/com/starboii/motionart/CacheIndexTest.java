@@ -1,7 +1,6 @@
 package com.starboii.motionart;
 
 import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 import java.util.List;
@@ -57,17 +56,6 @@ public class CacheIndexTest {
         index.put(entry("a.enc", 10, 50, 90));
         assertTrue(index.planExpiry(150).isEmpty());       // age == ttl, still valid
         assertEquals(List.of("a.enc"), index.planExpiry(151)); // age > ttl, expired
-    }
-
-    @Test
-    public void newestIsMostRecentlyAccessed() {
-        CacheIndex index = new CacheIndex(1_000, 10_000);
-        assertNull(index.newest());
-        index.put(entry("a.enc", 10, 0, 5));
-        index.put(entry("b.enc", 10, 0, 9));
-        assertEquals("b.enc", index.newest().fileName);
-        index.touch("a.enc", 20);
-        assertEquals("a.enc", index.newest().fileName);
     }
 
     @Test
