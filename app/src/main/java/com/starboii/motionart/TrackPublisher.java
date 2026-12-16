@@ -107,6 +107,15 @@ final class TrackPublisher {
                 PayloadEnvelope env = PayloadEnvelope.create(
                         generation, identity.trackKey, PayloadEnvelope.FORMAT_GIF, gif);
                 cache.putVariant(env, BAKED);
+                TrackIdentity nowCurrent = PlaybackListenerService.currentIdentity();
+                if (nowCurrent == null || !nowCurrent.trackKey.equals(identity.trackKey)) {
+                    // Track changed while baking: keep the variant cached
+                    // for its next play, but do not publish it over the
+                    // current track's artwork.
+                    Log.i(TAG, "baked result not published, track changed: "
+                            + identity.trackKey);
+                    return;
+                }
                 boolean stored = LatestArtwork.put(env);
                 GifHeader.Info info = GifHeader.parse(gif);
                 Log.i(TAG, "baked artwork published key=" + identity.trackKey
