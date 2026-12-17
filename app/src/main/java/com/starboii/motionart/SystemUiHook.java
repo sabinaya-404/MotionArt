@@ -50,6 +50,8 @@ final class SystemUiHook {
 
     private static volatile Method albumViewGetter;
     private static volatile Field holderMediaDataField;
+    private static volatile Field panelMediaDataField;
+    private static volatile WeakReference<Object> lastPanel;
     private static volatile IMotionArtBridge bridge;
     private static volatile boolean bindRequested;
     private static volatile Drawable ipcDrawable;
@@ -124,13 +126,15 @@ final class SystemUiHook {
             Method setArtwork = Reflect.findMethod(panelCls, "setArtwork", dataCls, holderCls);
             albumViewGetter = Reflect.findMethod(holderCls, "getAlbumView");
             holderMediaDataField = Reflect.findFieldOfType(holderCls, dataCls);
-            if (holderMediaDataField == null) {
-                Diag.log("holder MediaData field not found;"
+            panelMediaDataField = Reflect.findFieldOfType(panelCls, dataCls);
+            if (holderMediaDataField == null && panelMediaDataField == null) {
+                Diag.log("MediaData source field not found;"
                         + " attach/keyguard paths use last bound MediaData");
             }
 
             Reflect.hook(xposed, setArtwork, chain -> {
                 Object result = chain.proceed();
+                capturePanel(chain.getThisObject());
                 if (!FailureGuard.isDisabled("artwork-swap")) {
                     try {
                         applyArtwork(chain.getArg(1), chain.getArg(0));
@@ -154,6 +158,7 @@ final class SystemUiHook {
                 Method attachPlayer = Reflect.findMethod(panelCls, "attachPlayer", holderCls);
                 Reflect.hook(xposed, attachPlayer, chain -> {
                     Object result = chain.proceed();
+                    capturePanel(chain.getThisObject());
                     if (!FailureGuard.isDisabled("artwork-attach")) {
                         try {
                             Object md = currentMediaData(chain.getArg(0));
@@ -608,11 +613,27 @@ final class SystemUiHook {
      * else the last bound MediaData. Attach/keyguard re-evaluations must
      * not validate against a previous track's cached MediaData.
      */
+    private static void capturePanel(Object panel) {
+        if (panel != null) lastPanel = new WeakReference<>(panel);
+    }
+
     private static Object currentMediaData(Object holder) {
-        Field field = holderMediaDataField;
-        if (field != null && holder != null) {
+        Field holderField = holderMediaDataField;
+        if (holderField != null && holder != null) {
             try {
-                Object value = field.get(holder);
+                Object value = holderField.get(holder);
+                if (value != null) return value;
+            } catch (Throwable ignored) {
+            }
+        }
+        // The panel keeps the current MediaData in its own field (updated
+        // by bindPlayer before setArtwork); prefer it over our cached copy
+        // so attach/keyguard re-evaluations validate the displayed track.
+        Field panelField = panelMediaDataField;
+        Object panel = lastPanel != null ? lastPanel.get() : null;
+        if (panelField != null && panel != null) {
+            try {
+                Object value = panelField.get(panel);
                 if (value != null) return value;
             } catch (Throwable ignored) {
             }
