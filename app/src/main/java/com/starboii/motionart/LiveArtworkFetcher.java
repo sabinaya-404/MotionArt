@@ -285,9 +285,120 @@ final class LiveArtworkFetcher {
             // HLS-assembled fragmented MP4 can open yet produce no frames
             // through the retriever; the codec path decodes it properly.
             Log.i(TAG, "live-artwork: retriever decode empty, using codec path");
+            gif = transcodeWithFmp4(videoFile);
+        }
+        if (gif == null) {
             gif = transcodeWithCodec(videoFile);
         }
         return gif;
+    }
+
+    /**
+     * Decodes a fragmented MP4 by parsing its boxes ourselves and feeding
+     * MediaCodec sample by sample (the platform extractor cannot read some
+     * HLS CMAF streams on this build).
+     */
+    private static byte[] transcodeWithFmp4(File videoFile) {
+        MediaCodec codec = null;
+        try {
+            byte[] data = java.nio.file.Files.readAllBytes(videoFile.toPath());
+            if (data.length > MAX_SOURCE_BYTES) return null;
+            Fmp4Parser.Track track = Fmp4Parser.parseTrack(data);
+            if (track == null) return null;
+            List<Fmp4Parser.Sample> samples =
+                    Fmp4Parser.parseSamples(data, track.trackId(), track.timescale());
+            if (samples == null) return null;
+
+            MediaFormat format = MediaFormat.createVideoFormat(
+                    "video/avc", track.width(), track.height());
+            format.setByteBuffer("csd-0", ByteBuffer.wrap(track.csd0()));
+            if (track.csd1() != null) {
+                format.setByteBuffer("csd-1", ByteBuffer.wrap(track.csd1()));
+            }
+            codec = MediaCodec.createDecoderByType("video/avc");
+            codec.configure(format, null, null, 0);
+            codec.start();
+
+            int size = OUTPUT_SIZE;
+            int[] pixels = new int[size * size];
+            int[] palette = null;
+            List<byte[]> frames = new ArrayList<>();
+            long lastPtsUs = 0;
+            int next = 0;
+            boolean inputDone = false;
+            boolean outputDone = false;
+            MediaCodec.BufferInfo info = new MediaCodec.BufferInfo();
+            Log.i(TAG, "live-artwork: fmp4 path samples=" + samples.size()
+                    + " " + track.width() + "x" + track.height()
+                    + " timescale=" + track.timescale());
+            while (!outputDone) {
+                if (!inputDone) {
+                    int inIndex = codec.dequeueInputBuffer(10_000);
+                    if (inIndex >= 0) {
+                        if (next < samples.size()) {
+                            Fmp4Parser.Sample sample = samples.get(next++);
+                            ByteBuffer in = codec.getInputBuffer(inIndex);
+                            if (in == null) return null;
+                            in.clear();
+                            in.put(data, (int) sample.offset(), sample.size());
+                            codec.queueInputBuffer(inIndex, 0, sample.size(),
+                                    sample.ptsUs(), 0);
+                        } else {
+                            codec.queueInputBuffer(inIndex, 0, 0, 0,
+                                    MediaCodec.BUFFER_FLAG_END_OF_STREAM);
+                            inputDone = true;
+                        }
+                    }
+                }
+                int outIndex = codec.dequeueOutputBuffer(info, 10_000);
+                if (outIndex >= 0) {
+                    if ((info.flags & MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0) {
+                        outputDone = true;
+                    }
+                    if (info.size > 0) {
+                        Image image = codec.getOutputImage(outIndex);
+                        if (image != null) {
+                            yuvToArgb(image, pixels, size);
+                            palette = addFrame(pixels, frames, palette);
+                            lastPtsUs = info.presentationTimeUs;
+                        }
+                    }
+                    codec.releaseOutputBuffer(outIndex, false);
+                }
+            }
+            if (frames.size() < 2 || palette == null) return null;
+            int delayCs = (int) Math.max(2,
+                    Math.round(lastPtsUs / (double) frames.size() / 10_000.0));
+            Log.i(TAG, "live-artwork: fmp4 decoded " + frames.size()
+                    + " frames delayCs=" + delayCs + " lastPtsUs=" + lastPtsUs);
+            return encodeGif(size, palette, frames, delayCs);
+        } catch (Throwable t) {
+            Log.w(TAG, "live-artwork: fmp4 decode failed", t);
+            return null;
+        } finally {
+            if (codec != null) {
+                try {
+                    codec.stop();
+                } catch (Throwable ignored) {
+                }
+                codec.release();
+            }
+        }
+    }
+
+    /** Indexes one frame, keeping even clip coverage under the cap. */
+    private static int[] addFrame(int[] pixels, List<byte[]> frames, int[] palette) {
+        if (palette == null) {
+            palette = GifQuantizer.quantize(pixels, 256);
+        }
+        frames.add(GifQuantizer.index(pixels, palette));
+        if (frames.size() > MAX_KEPT_FRAMES) {
+            List<byte[]> half = new ArrayList<>(frames.size() / 2);
+            for (int i = 0; i < frames.size(); i += 2) half.add(frames.get(i));
+            frames.clear();
+            frames.addAll(half);
+        }
+        return palette;
     }
 
     private static byte[] transcodeWithRetriever(File videoFile) throws Exception {
