@@ -3,6 +3,10 @@ Copyright 2026 Sabinaya Khadka
 
 This product includes software developed by Sabinaya Khadka.
 
+MotionArt is free software: you can redistribute it and/or modify it
+under the terms of the GNU General Public License as published by the
+Free Software Foundation, version 3 of the License. See LICENSE.
+
 Some structural patterns in this project (reflection helpers, per-hook
 failure guard, diagnostics) are adapted from PixelMM by the same author
 (https://github.com/sabinaya-404/pixelmm-lsposed), also licensed under

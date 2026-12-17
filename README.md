@@ -37,4 +37,4 @@ To disable animation without restarting anything, turn off **Enable MotionArt** 
 
 ## Licence
 
-Apache License, Version 2.0. See `LICENSE` and `NOTICE`.
+GNU General Public License, version 3. See `LICENSE` and `NOTICE`.

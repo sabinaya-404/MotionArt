@@ -185,3 +185,7 @@ Decision: the signing keystore is generated and held by me outside the repositor
 ## 2026-12-17: motion finalization stalled pending references
 
 Decision: motion tuning waits for my reference videos/artwork. Current procedural zoom/pan and baked ping-pong loop are interim, not final. When references arrive, only motion parameters/effects in ArtworkBaker and ProceduralMotionDrawable change; encoder, quantizer, cache, and transport stay as they are. The temporary cyan indicator and 4-second test cycle still need release cleanup before tagging.
+
+## 2026-12-17: relicensed to GPL-3.0
+
+Owner decision: MotionArt moves from Apache-2.0 to GPL-3.0 from this change forward, so GPL-licensed upstream code (BitChord fetchers and similar) may be adapted with per-file copyright notices retained, as upstream practice requires. I am the sole author, so no other contributor consent is needed; versions already released under Apache-2.0 remain Apache-2.0 for their recipients. This changes code-reuse rights only: it grants no rights in provider artwork or API access, and the provider-terms rejections (Apple scraped token, Spotify session cookie, Tidal embed token) are separate decisions that relicensing does not settle.

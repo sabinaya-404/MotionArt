@@ -158,7 +158,7 @@ UNVERIFIED / open:
 | R4 | Provider terms prohibit download/cache/reuse | Legal/licence exposure if ignored | Per-provider terms review recorded in documents; encrypted cache never treated as a loophole (§12) |
 | R5 | Notification-listener grant friction or OEM battery killing | Detection silently stops | Companion diagnostics with explicit state, onboarding guidance, early on-device test |
 | R6 | Memory/CPU/battery cost inside SystemUI | Jank, OOM in a critical process, battery drain | Hard caps on artwork bytes/dimensions, stop on screen-off, bounded cache, no network/decode-heavy work on the main thread |
-| R7 | Copyleft contamination from reference projects | MotionArt's Apache-2.0 intent compromised | Reference-only rule (§8); independent implementation; licence check per dependency |
+| R7 | Copyleft contamination from reference projects | MotionArt's GPL-3.0 outbound terms compromised | Reference-only until adaptation is approved per file with copyright notices retained (§8); licence check per dependency |
 | R8 | Wrong-artwork matches (same title, different song) | Visible wrong animation; trust loss | Normalised matching, candidate verification against playing track, no-match ⇒ stock artwork |
 
 ## 15. Success criteria
