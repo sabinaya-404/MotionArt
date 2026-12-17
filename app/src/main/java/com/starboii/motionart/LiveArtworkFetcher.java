@@ -34,6 +34,7 @@ final class LiveArtworkFetcher {
             "MotionArt/0.1 (https://github.com/sabinaya-404/MotionArt)";
     private static final long MANIFEST_TTL_MS = 30L * 60 * 1000;
     private static final long MAX_MANIFEST_BYTES = 1024 * 1024;
+    // HLS media playlists are small text; segments share the source cap.
     private static final long MAX_SOURCE_BYTES = 32L * 1024 * 1024;
     // Community clips can run a minute or more. Sample the whole clip at
     // 8 fps downscaled to 320px: at 12 fps the full clip would need ~700
@@ -63,14 +64,10 @@ final class LiveArtworkFetcher {
             Log.i(TAG, "live-artwork: no community entry for key=" + identity.trackKey);
             return null;
         }
-        if (!CommunityCanvasIndex.isMp4(entry.url())) {
-            Log.i(TAG, "live-artwork: entry is not MP4 yet (hls unsupported): " + entry.song());
-            return null;
-        }
         File temp = null;
         try {
             temp = File.createTempFile("live-artwork", ".mp4", context.getCacheDir());
-            if (!download(entry.url(), temp, MAX_SOURCE_BYTES)) {
+            if (!downloadSource(entry.url(), temp)) {
                 Log.i(TAG, "live-artwork: download failed or too large: " + entry.song());
                 return null;
             }
@@ -111,6 +108,113 @@ final class LiveArtworkFetcher {
         // the TTL because one fetch failed.
         manifestFetchedAtMs = now;
         return cachedEntries;
+    }
+
+    /** Downloads an MP4 clip directly, or assembles an HLS (.m3u8) stream. */
+    private static boolean downloadSource(String url, File dest) {
+        if (CommunityCanvasIndex.isMp4(url)) {
+            return download(url, dest, MAX_SOURCE_BYTES);
+        }
+        if (url.toLowerCase(java.util.Locale.ROOT).contains(".m3u8")) {
+            return downloadHls(url, dest);
+        }
+        Log.i(TAG, "live-artwork: unsupported source format: " + url);
+        return false;
+    }
+
+    /**
+     * HLS: pick the lowest-bandwidth AVC variant, then append the init
+     * segment and each media segment (honouring byte ranges) up to the
+     * source byte cap. Encrypted streams are skipped, not decrypted.
+     */
+    private static boolean downloadHls(String url, File dest) {
+        byte[] first = downloadBytes(url, MAX_MANIFEST_BYTES);
+        if (first == null) return false;
+        String firstText = new String(first, StandardCharsets.UTF_8);
+        String mediaUrl = url;
+        String media;
+        if (HlsPlaylist.isMaster(firstText)) {
+            mediaUrl = HlsPlaylist.selectVariant(firstText, url);
+            if (mediaUrl == null) {
+                Log.i(TAG, "live-artwork: no usable hls variant");
+                return false;
+            }
+            byte[] second = downloadBytes(mediaUrl, MAX_MANIFEST_BYTES);
+            if (second == null) return false;
+            media = new String(second, StandardCharsets.UTF_8);
+        } else {
+            media = firstText;
+        }
+        if (HlsPlaylist.isEncrypted(media)) {
+            Log.i(TAG, "live-artwork: encrypted hls stream skipped");
+            return false;
+        }
+        List<HlsPlaylist.Segment> segments = HlsPlaylist.parseSegments(media, mediaUrl);
+        if (segments.isEmpty()) return false;
+        long total = 0;
+        try (FileOutputStream out = new FileOutputStream(dest)) {
+            for (HlsPlaylist.Segment segment : segments) {
+                long copied = appendRange(segment, out, MAX_SOURCE_BYTES - total);
+                if (copied <= 0) return false; // a missing segment leaves a broken stream
+                total += copied;
+            }
+        } catch (Exception e) {
+            Log.w(TAG, "live-artwork: hls assembly failed", e);
+            return false;
+        }
+        Log.i(TAG, "live-artwork: hls assembled bytes=" + total
+                + " segments=" + segments.size());
+        return total > 0;
+    }
+
+    /** Appends one ranged read; returns bytes written (0 on failure). */
+    private static long appendRange(HlsPlaylist.Segment segment, java.io.OutputStream out,
+                                    long budget) {
+        if (budget <= 0) return 0;
+        HttpURLConnection conn = open(segment.uri());
+        if (conn == null) return 0;
+        try {
+            if (segment.length() > 0) {
+                conn.setRequestProperty("Range", "bytes=" + segment.offset()
+                        + "-" + (segment.offset() + segment.length() - 1));
+            } else if (segment.offset() > 0) {
+                conn.setRequestProperty("Range", "bytes=" + segment.offset() + "-");
+            }
+            int code = conn.getResponseCode();
+            if (code != HttpURLConnection.HTTP_OK
+                    && code != HttpURLConnection.HTTP_PARTIAL) {
+                return 0;
+            }
+            try (InputStream in = conn.getInputStream()) {
+                // A server that ignores Range answers 200 with the whole
+                // body, so discard up to the requested offset ourselves.
+                long skip = segment.offset() > 0 && code == HttpURLConnection.HTTP_OK
+                        ? segment.offset() : 0;
+                while (skip > 0) {
+                    long skipped = in.skip(skip);
+                    if (skipped <= 0) return 0;
+                    skip -= skipped;
+                }
+                long limit = segment.length() > 0 ? segment.length() : Long.MAX_VALUE;
+                byte[] buf = new byte[8192];
+                long copied = 0;
+                int read;
+                while (copied < limit
+                        && (read = in.read(buf, 0,
+                        (int) Math.min(buf.length, limit - copied))) != -1) {
+                    if (copied + read > budget) read = (int) (budget - copied);
+                    if (read <= 0) break;
+                    out.write(buf, 0, read);
+                    copied += read;
+                }
+                return copied;
+            }
+        } catch (Exception e) {
+            Log.w(TAG, "live-artwork: segment failed: " + segment.uri(), e);
+            return 0;
+        } finally {
+            conn.disconnect();
+        }
     }
 
     private static byte[] transcode(File videoFile) throws Exception {
