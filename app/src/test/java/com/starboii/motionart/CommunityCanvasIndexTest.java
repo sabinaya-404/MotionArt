@@ -42,10 +42,35 @@ public class CommunityCanvasIndexTest {
     }
 
     @Test
-    public void albumMismatchRejects() throws Exception {
+    public void mismatchedAlbumStillMatchesOnTitleAndArtist() throws Exception {
+        // Players can report a bogus album (Morphe sends the track title);
+        // album is a preference, not a requirement.
+        List<CommunityCanvasIndex.Entry> entries = CommunityCanvasIndex.parse(MANIFEST);
+        CommunityCanvasIndex.Entry hit = CommunityCanvasIndex.find(entries,
+                track("Dracula", "Tame Impala", "Dracula"));
+        assertEquals("Dracula", hit.song());
+    }
+
+    @Test
+    public void albumMatchIsPreferredOverLooseMatch() throws Exception {
+        String manifest = """
+                {"items":[
+                  {"song":"Dracula","artist":"Tame Impala","album":"Other","url":"https://example.test/loose.mp4"},
+                  {"song":"Dracula","artist":"Tame Impala","album":"Deadbeat","url":"https://example.test/exact.mp4"}
+                ]}""";
+        List<CommunityCanvasIndex.Entry> entries = CommunityCanvasIndex.parse(manifest);
+        CommunityCanvasIndex.Entry hit = CommunityCanvasIndex.find(entries,
+                track("Dracula", "Tame Impala", "Deadbeat"));
+        assertEquals("https://example.test/exact.mp4", hit.url());
+    }
+
+    @Test
+    public void wrongArtistOrTitleStillFindsNothing() throws Exception {
         List<CommunityCanvasIndex.Entry> entries = CommunityCanvasIndex.parse(MANIFEST);
         assertNull(CommunityCanvasIndex.find(entries,
-                track("Dracula", "Tame Impala", "Currents")));
+                track("Dracula", "Someone Else", "Deadbeat")));
+        assertNull(CommunityCanvasIndex.find(entries,
+                track("Totally Different", "Tame Impala", "Deadbeat")));
     }
 
     @Test

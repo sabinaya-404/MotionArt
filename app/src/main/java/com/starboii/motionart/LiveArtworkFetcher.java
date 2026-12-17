@@ -279,8 +279,18 @@ final class LiveArtworkFetcher {
     private static Bitmap sampleFrame(MediaMetadataRetriever retriever,
                                       long windowMs, int frameCount, int index) {
         long timeUs = windowMs * 1000L * index / frameCount;
-        return retriever.getFrameAtTime(timeUs,
+        Bitmap frame = retriever.getFrameAtTime(timeUs,
                 MediaMetadataRetriever.OPTION_CLOSEST);
+        if (frame == null && index == 0) {
+            // Probe: HLS-assembled fMP4 sometimes refuses CLOSEST while a
+            // sync frame still decodes. Log enough to decide the next step.
+            Bitmap sync = retriever.getFrameAtTime(timeUs,
+                    MediaMetadataRetriever.OPTION_CLOSEST_SYNC);
+            Log.i(TAG, "live-artwork: probe first frame null; sync="
+                    + (sync != null) + " durationMs=" + windowMs);
+            if (sync != null) sync.recycle();
+        }
+        return frame;
     }
 
     private static Bitmap centerSquareScaled(Bitmap source, int size) {

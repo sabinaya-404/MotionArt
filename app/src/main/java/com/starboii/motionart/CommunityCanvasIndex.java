@@ -42,13 +42,19 @@ final class CommunityCanvasIndex {
         return List.copyOf(out);
     }
 
-    /** First entry matching the track, or null when the index has no clip for it. */
+    /**
+     * First entry matching the track, or null when the index has no clip
+     * for it. Album is preferred, not required: some players report a
+     * bogus album (Morphe can send the track title), so a title+artist
+     * match without the album still counts when nothing matches it.
+     */
     static Entry find(List<Entry> entries, TrackIdentity identity) {
         if (entries == null || identity == null) return null;
         String wantTitle = TrackIdentity.normalize(identity.title);
         String wantArtist = TrackIdentity.normalize(identity.artist);
         String wantAlbum = TrackIdentity.normalize(identity.album);
         if (wantTitle.isEmpty() || wantArtist.isEmpty()) return null;
+        Entry loose = null;
         for (Entry entry : entries) {
             String song = TrackIdentity.normalize(entry.song());
             String credited = TrackIdentity.normalize(entry.artist());
@@ -57,11 +63,13 @@ final class CommunityCanvasIndex {
                     && (wantTitle.contains(song) || song.contains(wantTitle));
             boolean artistOk = !credited.isEmpty()
                     && (wantArtist.contains(credited) || credited.contains(wantArtist));
-            boolean albumOk = listed.isEmpty() || wantAlbum.isEmpty()
-                    || listed.equals(wantAlbum);
-            if (titleOk && artistOk && albumOk) return entry;
+            if (!titleOk || !artistOk) continue;
+            if (listed.isEmpty() || wantAlbum.isEmpty() || listed.equals(wantAlbum)) {
+                return entry;
+            }
+            if (loose == null) loose = entry;
         }
-        return null;
+        return loose;
     }
 
     /** True for direct MP4 clip URLs (the transcode MVP supports these first). */
