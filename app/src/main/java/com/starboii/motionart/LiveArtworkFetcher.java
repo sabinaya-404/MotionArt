@@ -35,7 +35,12 @@ final class LiveArtworkFetcher {
     private static final long MANIFEST_TTL_MS = 30L * 60 * 1000;
     private static final long MAX_MANIFEST_BYTES = 1024 * 1024;
     private static final long MAX_SOURCE_BYTES = 32L * 1024 * 1024;
-    private static final int SAMPLE_FRAMES = 24;
+    // Community clips can run a minute or more; sampling the whole file at
+    // a watchable frame rate would blow the payload/frame caps. Sample the
+    // opening window instead: 4 seconds at 80 ms delays (12.5 fps) reads as
+    // a smooth loop in the square player.
+    private static final long SAMPLE_WINDOW_MS = 4_000;
+    private static final int FRAME_DELAY_CS = 8;
 
     private static List<CommunityCanvasIndex.Entry> cachedEntries = List.of();
     private static long manifestFetchedAtMs;
@@ -111,12 +116,17 @@ final class LiveArtworkFetcher {
             retriever.setDataSource(videoFile.getAbsolutePath());
             long durationMs = parseDurationMs(
                     retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION));
-            List<byte[]> frames = new ArrayList<>(SAMPLE_FRAMES);
+            long windowMs = durationMs > 0
+                    ? Math.min(durationMs, SAMPLE_WINDOW_MS)
+                    : SAMPLE_WINDOW_MS;
+            int frameCount = Math.max(2,
+                    (int) Math.round(windowMs / (FRAME_DELAY_CS * 10.0)));
+            List<byte[]> frames = new ArrayList<>(frameCount);
             int size = ArtworkBaker.OUTPUT_SIZE;
             int[] pixels = new int[size * size];
             int[] palette = null;
-            for (int i = 0; i < SAMPLE_FRAMES; i++) {
-                Bitmap frame = sampleFrame(retriever, durationMs, i);
+            for (int i = 0; i < frameCount; i++) {
+                Bitmap frame = sampleFrame(retriever, windowMs, frameCount, i);
                 if (frame == null) continue;
                 Bitmap square = centerSquareScaled(frame, size);
                 if (square != frame) frame.recycle();
@@ -131,10 +141,10 @@ final class LiveArtworkFetcher {
                 frames.add(GifQuantizer.index(pixels, palette));
             }
             if (frames.size() < 2 || palette == null) return null;
-            int delayCs = durationMs > 0
-                    ? clampDelay(Math.round(durationMs / (double) frames.size() / 10.0))
-                    : ArtworkBaker.DELAY_CS;
-            byte[] gif = GifEncoder.encode(size, size, palette, frames, delayCs);
+            Log.i(TAG, "live-artwork: sampled " + frames.size() + " frames"
+                    + " delayCs=" + FRAME_DELAY_CS + " windowMs=" + windowMs
+                    + " durationMs=" + durationMs);
+            byte[] gif = GifEncoder.encode(size, size, palette, frames, FRAME_DELAY_CS);
             GifHeader.requireWithinLimits(GifHeader.parse(gif),
                     GifHeader.MAX_DIMENSION, GifHeader.MAX_FRAMES);
             return gif;
@@ -144,10 +154,8 @@ final class LiveArtworkFetcher {
     }
 
     private static Bitmap sampleFrame(MediaMetadataRetriever retriever,
-                                      long durationMs, int index) {
-        long timeUs = durationMs > 0
-                ? durationMs * 1000L * index / SAMPLE_FRAMES
-                : index * 125_000L;
+                                      long windowMs, int frameCount, int index) {
+        long timeUs = windowMs * 1000L * index / frameCount;
         return retriever.getFrameAtTime(timeUs,
                 MediaMetadataRetriever.OPTION_CLOSEST);
     }
@@ -169,12 +177,6 @@ final class LiveArtworkFetcher {
         } catch (NumberFormatException e) {
             return 0;
         }
-    }
-
-    private static int clampDelay(long delayCs) {
-        if (delayCs < 2) return 2;
-        if (delayCs > 100) return 100;
-        return (int) delayCs;
     }
 
     private static byte[] downloadBytes(String url, long maxBytes) {
