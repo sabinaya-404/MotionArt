@@ -34,7 +34,7 @@ Out of scope: detailed design, IPC protocol selection, cache format and limits, 
 
 ## 2. Product overview
 
-MotionArt shows matching animated music artwork inside the native HyperOS lock-screen media player. It has two logical parts: a companion application (detection, discovery, cache, settings, diagnostics) and an LSPosed module operating inside SystemUI (artwork replacement only). Single-APK distribution is currently proposed, not approved; final packaging is an architecture decision. The intended user is initially the owner, acting as both developer and user. Operating constraints (target device, LSPosed, notification-listener grant, provider terms) are in §4 and §8. Evidence labels follow the charter Annex A; unverified technical dependencies are marked as such and never written as proven capability.
+MotionArt shows matching animated music artwork inside the native HyperOS lock-screen media player. It has two logical parts: a companion application (detection, discovery, cache, settings, diagnostics) and an LSPosed module operating inside SystemUI (artwork replacement only). Single-APK distribution is approved (owner decision, 2026-12-17): one APK carries both parts, and all device verification uses this packaging. The intended user is initially the owner, acting as both developer and user. Operating constraints (target device, LSPosed, notification-listener grant, provider terms) are in §4 and §8. Evidence labels follow the charter Annex A; unverified technical dependencies are marked as such and never written as proven capability.
 
 ## 3. Definitions
 
@@ -201,7 +201,7 @@ Hardware constraints: the target device class has modest RAM headroom for a crit
 
 Actors: **User** (owner), **System** (MotionArt companion + module). Flows are textual and normative at requirement level.
 
-1. **User enables MotionArt.** User installs the companion application and enables the LSPosed module for SystemUI through the supported framework process per setup guidance, then completes companion setup. (Final APK packaging is an architecture decision, §2; this flow does not assume a single-APK distribution.) System shows module state and detection state. (FR-020, FR-027, FR-028)
+1. **User enables MotionArt.** User installs the companion application and enables the LSPosed module for SystemUI through the supported framework process per setup guidance, then completes companion setup. (Packaging: single APK, owner decision 2026-12-17, §2.) System shows module state and detection state. (FR-020, FR-027, FR-028)
 2. **User grants notification access.** Companion explains why access is needed, opens the system grant screen, and updates its displayed state from the actual grant when the user returns. If denied, detection remains off and diagnostics say so. (FR-005, FR-028)
 3. **A track starts playing.** Player publishes a session; MotionArt detects it, reads title/artist (and album if present), and forms the track key. Incomplete metadata leads to the unmatchable path (use case 5). (FR-001–FR-004)
 4. **Matching animated artwork is available.** MotionArt resolves a candidate (cache first, then synthetic/provider source), verifies it against the track, validates format/bounds, transfers it to SystemUI, and the artwork animates in the native player with controls intact. (FR-007–FR-012, FR-014, FR-021)

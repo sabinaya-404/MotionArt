@@ -173,3 +173,7 @@ Owner decision: measure first, then set. Lockscreen latency, SystemUI memory, ba
 ## 2026-12-17: LSPosed disable lifecycle observed (Q6, FR-017b)
 
 Observed on the target device after reboot and fresh install. Toggling MotionArt off or on in the LSPosed manager had no immediate effect on the running SystemUI (pid unchanged, hook kept applying payloads). With the module off, one SystemUI restart left the module unloaded (no loaded/hook lines) and the lockscreen fully stock. With it back on, the next SystemUI restart loaded the hooks again (loaded + artwork-swap/attach ok, bridge connected) and the baked animation resumed (applied gen=9, animate=true running=true). Documented path: use the companion switch to stop animation without a restart; use the LSPosed toggle plus a SystemUI restart or reboot to fully disable or re-enable the module.
+
+## 2026-12-17: packaging formalized as single APK
+
+Owner decision: single-APK distribution is formalized for v1. One APK carries both the companion app and the LSPosed module entry, matching every device verification to date (including the 2026-12-17 fresh install after reboot). Splitting into separate companion/module APKs is not pursued for v1; it would need new packaging and fresh-install re-verification for no functional gain.

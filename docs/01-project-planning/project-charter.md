@@ -14,7 +14,7 @@ Every statement that depends on evidence carries a confidence label (see Annex A
 
 MotionArt is an independent Android project with the tagline "Bring motion to your lock screen." It aims to display matching animated music artwork inside the native Xiaomi HyperOS lock-screen media player, while leaving native playback controls, metadata, and lock-screen behaviour intact.
 
-The finished system has two logical parts (single-APK distribution is currently proposed, not approved; final packaging is an architecture decision):
+The finished system has two logical parts (single-APK distribution approved by owner decision, 2026-12-17: one APK carries both the companion app and the module; packaging decision closed):
 
 - A companion application for settings, provider configuration, previews, and diagnostics.
 - An LSPosed module that integrates with HyperOS SystemUI (`com.android.systemui`) to replace only the album-artwork presentation.
