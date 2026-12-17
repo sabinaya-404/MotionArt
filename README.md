@@ -29,6 +29,12 @@ On Linux or macOS, run `./gradlew :app:testDebugUnitTest :app:assembleDebug` ins
 
 The debug APK lands in `app/build/outputs/apk/debug/`.
 
+## Setup and disabling
+
+Install the APK, enable MotionArt in LSPosed with scope set to SystemUI, then restart SystemUI (or reboot) so the module loads. In the companion app, grant notification access and allow MotionArt under HyperOS autostart settings; playback detection needs both.
+
+To disable animation without restarting anything, turn off **Enable MotionArt** in the companion. Toggling the module in LSPosed manager has no immediate effect on an already-running SystemUI: it takes effect on the next SystemUI restart or reboot (observed on the target device, 2026-12-17). Re-enabling works the same way.
+
 ## Licence
 
 Apache License, Version 2.0. See `LICENSE` and `NOTICE`.
