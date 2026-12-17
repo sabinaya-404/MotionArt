@@ -177,3 +177,7 @@ Observed on the target device after reboot and fresh install. Toggling MotionArt
 ## 2026-12-17: packaging formalized as single APK
 
 Owner decision: single-APK distribution is formalized for v1. One APK carries both the companion app and the LSPosed module entry, matching every device verification to date (including the 2026-12-17 fresh install after reboot). Splitting into separate companion/module APKs is not pursued for v1; it would need new packaging and fresh-install re-verification for no functional gain.
+
+## 2026-12-17: release mechanics (signing, versioning)
+
+Owner decision: the signing keystore is generated and held by the owner outside the repository (backed up, never committed; credentials via gitignored local properties at release time). Versioning stays manual: versionCode integer and versionName bumped per release, git tag per release (vX.Y.Z). CI keeps building unsigned debug; release signing is wired locally when the release step is performed. No signing secrets in GitHub.
