@@ -215,7 +215,7 @@ Each document exists because a later decision needs it. Nothing is created ahead
 | Document | Phase | Why it earns its place |
 |---|---|---|
 | `docs/01-project-planning/project-charter.md` (this file) | Planning | Bounds scope, targets, risks, and success before requirements exist |
-| `docs/01-project-planning/roadmap.md` | Planning | Ordered, small, testable milestones with dependencies; created next, after charter approval |
+| `docs/01-project-planning/roadmap.md` | Planning | Ordered, small, testable milestones with dependencies; dropped by owner decision (2026-12-17) — milestone history lives in `docs/decision.md` |
 | `docs/02-requirements/requirements.md` | Requirements | Numbered FR/NFR requirements with acceptance criteria per requirement; the contract tests are written against |
 | `docs/03-architecture/architecture.md` | Architecture | Companion/SystemUI split, IPC choice, cache design, lifecycle, with diagrams where they help |
 | `docs/03-architecture/provider-terms.md` | Architecture | Per-provider terms verdicts (download/cache/reuse); gates milestone "provider integration" |
