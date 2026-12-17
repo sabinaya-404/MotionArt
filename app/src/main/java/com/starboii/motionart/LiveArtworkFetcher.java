@@ -325,6 +325,8 @@ final class LiveArtworkFetcher {
             List<byte[]> frames = new ArrayList<>();
             long lastPtsUs = 0;
             int next = 0;
+            int outputs = 0;
+            int nullImages = 0;
             boolean inputDone = false;
             boolean outputDone = false;
             MediaCodec.BufferInfo info = new MediaCodec.BufferInfo();
@@ -351,21 +353,30 @@ final class LiveArtworkFetcher {
                     }
                 }
                 int outIndex = codec.dequeueOutputBuffer(info, 10_000);
-                if (outIndex >= 0) {
+                if (outIndex == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
+                    Log.i(TAG, "live-artwork: codec output format "
+                            + codec.getOutputFormat());
+                } else if (outIndex >= 0) {
                     if ((info.flags & MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0) {
                         outputDone = true;
                     }
                     if (info.size > 0) {
+                        outputs++;
                         Image image = codec.getOutputImage(outIndex);
                         if (image != null) {
                             yuvToArgb(image, pixels, size);
                             palette = addFrame(pixels, frames, palette);
                             lastPtsUs = info.presentationTimeUs;
+                        } else {
+                            nullImages++;
                         }
                     }
                     codec.releaseOutputBuffer(outIndex, false);
                 }
             }
+            Log.i(TAG, "live-artwork: fmp4 end outputs=" + outputs
+                    + " nullImages=" + nullImages + " frames=" + frames.size()
+                    + " lastPtsUs=" + lastPtsUs);
             if (frames.size() < 2 || palette == null) return null;
             int delayCs = (int) Math.max(2,
                     Math.round(lastPtsUs / (double) frames.size() / 10_000.0));
