@@ -165,3 +165,7 @@ A full-tree audit at f4a242e found no critical/high issues. Applied, each in its
 ## 2026-12-17: pause behaviour fixed for v1 (Q3)
 
 Owner decision: pause behaviour is fixed freeze-frame for v1. No companion setting will be added before v1; the behaviour is already device-verified on both renderers, and a setting would need bridge plumbing and re-verification. Revisit post-v1 if a real need appears.
+
+## 2026-12-17: numeric budgets measured before set (Q5)
+
+Owner decision: measure first, then set. Lockscreen latency, SystemUI memory, battery, and artwork-ready latency budgets will be recorded from measured device baselines (soak and memory readings) before v1 is tagged, not invented in advance. Behavioural requirements (no perceptible added delay, bounded decoded memory, animation stops when not visible) apply until then.
