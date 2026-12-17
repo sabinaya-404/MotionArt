@@ -54,7 +54,15 @@ final class ArtworkCache {
         dir = new File(context.getNoBackupFilesDir(), DIR_NAME);
         //noinspection ResultOfMethodCallIgnored
         dir.mkdirs();
-        index = loadIndex();
+        CacheIndex loaded = loadIndex();
+        if (loaded != null) {
+            index = loaded;
+        } else {
+            // Index missing/corrupt while entries exist: rebuild from the
+            // plaintext entry headers instead of sweeping the whole cache.
+            index = rebuildIndex();
+            persistIndex();
+        }
         sweepOrphans();
     }
 
@@ -195,17 +203,56 @@ final class ArtworkCache {
         return false;
     }
 
+    /**
+     * Returns the stored index, an empty index only when no index and no
+     * entries exist, or null when the index is missing/corrupt but entry
+     * files remain (the caller then rebuilds instead of sweeping).
+     */
     private CacheIndex loadIndex() {
         File indexFile = new File(dir, INDEX_NAME);
         try {
-            if (!indexFile.isFile()) return new CacheIndex(MAX_TOTAL_BYTES, TTL_MS);
+            if (!indexFile.isFile()) {
+                return hasEntryFiles()
+                        ? null
+                        : new CacheIndex(MAX_TOTAL_BYTES, TTL_MS);
+            }
             String data = new String(Files.readAllBytes(indexFile.toPath()),
                     StandardCharsets.UTF_8);
             return CacheIndex.deserialize(data, MAX_TOTAL_BYTES, TTL_MS);
         } catch (Exception e) {
-            Log.w(TAG, "cache index unreadable, starting empty", e);
-            return new CacheIndex(MAX_TOTAL_BYTES, TTL_MS);
+            Log.w(TAG, "cache index unreadable, will rebuild from entry headers", e);
+            return null;
         }
+    }
+
+    private boolean hasEntryFiles() {
+        File[] files = dir.listFiles();
+        if (files == null) return false;
+        for (File f : files) {
+            if (f.getName().endsWith(".enc")) return true;
+        }
+        return false;
+    }
+
+    /** Rebuilds an index from each entry file's plaintext header. */
+    private CacheIndex rebuildIndex() {
+        CacheIndex rebuilt = new CacheIndex(MAX_TOTAL_BYTES, TTL_MS);
+        File[] files = dir.listFiles();
+        if (files == null) return rebuilt;
+        for (File f : files) {
+            if (!f.getName().endsWith(".enc")) continue;
+            try {
+                byte[] encoded = Files.readAllBytes(f.toPath());
+                CacheEntryCodec.Header header = CacheEntryCodec.readHeader(encoded);
+                long mtime = f.lastModified();
+                rebuilt.put(new CacheIndex.Entry(f.getName(), header.trackKey(),
+                        f.length(), mtime, mtime));
+            } catch (Exception e) {
+                Log.w(TAG, "cache entry header unreadable, will sweep: " + f.getName(), e);
+            }
+        }
+        Log.i(TAG, "cache index rebuilt with " + rebuilt.size() + " entries");
+        return rebuilt;
     }
 
     private void persistIndex() {

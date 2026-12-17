@@ -70,6 +70,18 @@ public class CacheEntryCodecTest {
     }
 
     @Test
+    public void headerParsesWithoutDecrypting() throws Exception {
+        ArtworkCipher cipher = new ArtworkCipherTest.JceCipher();
+        byte[] encoded = CacheEntryCodec.encode(sample(7), cipher);
+        CacheEntryCodec.Header header = CacheEntryCodec.readHeader(encoded);
+        assertEquals(7, header.generation());
+        assertEquals("track-a", header.trackKey());
+        assertEquals(PayloadEnvelope.FORMAT_GIF, header.format());
+        assertTrue(header.headerLength() > 0 && header.headerLength() < encoded.length);
+        assertThrows(Exception.class, () -> CacheEntryCodec.readHeader(new byte[3]));
+    }
+
+    @Test
     public void fileNameIsHashOfTrackKey() {
         String name = CacheEntryCodec.fileNameFor("track-a");
         assertTrue(name.endsWith(".enc"));

@@ -43,8 +43,12 @@ final class CacheEntryCodec {
         return out.toByteArray();
     }
 
-    static PayloadEnvelope decode(byte[] fileBytes, ArtworkCipher cipher)
-            throws IOException, GeneralSecurityException {
+    /** Plaintext entry header (generation, track key, format, header size). */
+    record Header(long generation, String trackKey, String format, int headerLength) {
+    }
+
+    /** Parses the plaintext header without decrypting the artwork bytes. */
+    static Header readHeader(byte[] fileBytes) throws IOException {
         if (fileBytes == null || fileBytes.length < 1 + 8 + 2 + 2) {
             throw new IOException("entry too short");
         }
@@ -69,8 +73,17 @@ final class CacheEntryCodec {
         }
         String format = new String(fileBytes, pos, formatLen, StandardCharsets.UTF_8);
         pos += formatLen;
+        return new Header(generation, trackKey, format, pos);
+    }
 
-        byte[] encrypted = Arrays.copyOfRange(fileBytes, pos, fileBytes.length);
+    static PayloadEnvelope decode(byte[] fileBytes, ArtworkCipher cipher)
+            throws IOException, GeneralSecurityException {
+        Header header = readHeader(fileBytes);
+        long generation = header.generation();
+        String trackKey = header.trackKey();
+        String format = header.format();
+
+        byte[] encrypted = Arrays.copyOfRange(fileBytes, header.headerLength(), fileBytes.length);
         byte[] data = cipher.decrypt(encrypted, aad(trackKey, format));
         try {
             return PayloadEnvelope.create(generation, trackKey, format, data);
