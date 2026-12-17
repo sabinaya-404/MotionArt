@@ -51,6 +51,8 @@ final class TrackPublisher {
             try {
                 GifHeader.validateForTransport(baked.format, baked.data);
                 publish(baked, "baked");
+                PlaybackListenerService.recordOutcome(identity.trackKey,
+                        ArtworkOutcome.Kind.BAKED_ANIMATION);
                 lastPublishedKey = identity.trackKey;
                 return;
             } catch (Exception e) {
@@ -64,6 +66,8 @@ final class TrackPublisher {
         if (cached != null && PayloadEnvelope.FORMAT_JPEG.equals(cached.format)) {
             GifHeader.validateForTransport(cached.format, cached.data);
             publish(cached, "cache");
+            PlaybackListenerService.recordOutcome(identity.trackKey,
+                    ArtworkOutcome.Kind.COVER_SHOWING);
             lastPublishedKey = identity.trackKey;
             // No baked variant yet: render one from the cached cover.
             bakeInBackground(identity, cached.data);
@@ -126,6 +130,8 @@ final class TrackPublisher {
                     return;
                 }
                 boolean stored = LatestArtwork.put(env);
+                PlaybackListenerService.recordOutcome(identity.trackKey,
+                        ArtworkOutcome.Kind.BAKED_ANIMATION);
                 GifHeader.Info info = GifHeader.parse(gif);
                 Log.i(TAG, "baked artwork published key=" + identity.trackKey
                         + " gen=" + generation + " bytes=" + gif.length
@@ -149,6 +155,8 @@ final class TrackPublisher {
                 byte[] jpeg = CoverArtProvider.fetchFrontCoverJpeg(identity);
                 if (jpeg == null) {
                     Log.i(TAG, "provider: no verified cover for key=" + identity.trackKey);
+                    PlaybackListenerService.recordOutcome(identity.trackKey,
+                            ArtworkOutcome.Kind.NO_COVER_FOUND);
                     clearProviderAttempt(identity);
                     return;
                 }
@@ -165,12 +173,16 @@ final class TrackPublisher {
                         generation, identity.trackKey, PayloadEnvelope.FORMAT_JPEG, jpeg);
                 cache.put(env);
                 boolean stored = LatestArtwork.put(env);
+                PlaybackListenerService.recordOutcome(identity.trackKey,
+                        ArtworkOutcome.Kind.COVER_SHOWING);
                 Log.i(TAG, "provider artwork published key=" + identity.trackKey
                         + " gen=" + generation + " bytes=" + jpeg.length
                         + " stored=" + stored);
                 bakeInBackground(identity, jpeg);
             } catch (Throwable t) {
                 Log.w(TAG, "provider fetch failed key=" + identity.trackKey, t);
+                PlaybackListenerService.recordOutcome(identity.trackKey,
+                        ArtworkOutcome.Kind.NO_COVER_FOUND);
                 clearProviderAttempt(identity);
             }
         });

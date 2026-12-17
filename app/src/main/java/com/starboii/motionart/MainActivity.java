@@ -77,6 +77,20 @@ public class MainActivity extends Activity {
                 statusText += "\nNo active track detected.";
             }
         }
+        boolean motionEnabled = getSharedPreferences(PREFS, MODE_PRIVATE)
+                .getBoolean("motionart_enabled", true);
+        String reasonText;
+        if (!granted) {
+            reasonText = "Detection off (notification access not granted)";
+        } else if (!motionEnabled) {
+            reasonText = "MotionArt disabled in companion settings";
+        } else if (identity == null) {
+            reasonText = "No active track";
+        } else {
+            reasonText = ArtworkOutcome.reasonFor(
+                    PlaybackListenerService.currentOutcome(), identity).displayText;
+        }
+        statusText += "\nArtwork: " + reasonText;
         listenerStatus.setText(statusText);
         refreshBakedPreview(identity);
     }

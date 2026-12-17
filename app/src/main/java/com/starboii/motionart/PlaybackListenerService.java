@@ -26,6 +26,7 @@ public class PlaybackListenerService extends NotificationListenerService {
     private static volatile TrackIdentity currentIdentity;
     private static volatile boolean currentPlaying;
     private static volatile String currentPackage;
+    private static volatile ArtworkOutcome currentOutcome = ArtworkOutcome.none();
 
     private MediaSessionManager sessionManager;
     private ComponentName listenerComponent;
@@ -74,6 +75,19 @@ public class PlaybackListenerService extends NotificationListenerService {
         return currentPlaying;
     }
 
+    /** Latest per-track artwork outcome, recorded by the publisher (FR-029). */
+    static void recordOutcome(String trackKey, ArtworkOutcome.Kind kind) {
+        currentOutcome = ArtworkOutcome.of(trackKey, kind);
+    }
+
+    static ArtworkOutcome currentOutcome() {
+        return currentOutcome;
+    }
+
+    private static void clearOutcome() {
+        currentOutcome = ArtworkOutcome.none();
+    }
+
     @Override
     public void onListenerConnected() {
         super.onListenerConnected();
@@ -110,6 +124,7 @@ public class PlaybackListenerService extends NotificationListenerService {
         currentIdentity = null;
         currentPlaying = false;
         currentPackage = null;
+        clearOutcome();
         Log.i(TAG, "notification listener disconnected");
         super.onListenerDisconnected();
     }
@@ -140,6 +155,7 @@ public class PlaybackListenerService extends NotificationListenerService {
                 currentIdentity = null;
                 currentPlaying = false;
                 currentPackage = null;
+                clearOutcome();
                 LatestArtwork.clear();
                 if (publisher != null) publisher.resetSession();
                 Log.i(TAG, "no active media session");
