@@ -128,7 +128,9 @@ public class Fmp4ParserTest {
                         ints(10), ints(10)))));
         byte[] moof = box("moof", concat(
                 box("mfhd", ints(1)), audioTraf, videoTraf1, videoTraf2));
-        byte[] file = concat(box("ftyp", "iso5".getBytes()), moov(), moof);
+        // Real bytes behind the declared offsets, so the bounds check passes.
+        byte[] file = concat(box("ftyp", "iso5".getBytes()), moov(), moof,
+                box("mdat", new byte[400]));
 
         List<Fmp4Parser.Sample> samples = Fmp4Parser.parseSamples(file, 1, TIMESCALE);
         assertEquals(4, samples.size());

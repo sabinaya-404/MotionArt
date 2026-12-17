@@ -100,13 +100,15 @@ final class Fmp4Parser {
         try {
             ByteBuffer buf = ByteBuffer.wrap(data).order(ByteOrder.BIG_ENDIAN);
             List<Sample> out = new ArrayList<>();
+            long[] dataCursor = {0}; // end of the last sample data read
             int pos = 0;
             while (pos + 8 <= data.length) {
                 long size = Integer.toUnsignedLong(buf.getInt(pos));
                 String tag = tag(buf, pos + 4);
                 if (size < 8) break;
                 if ("moof".equals(tag)) {
-                    appendFragment(buf, pos, (int) size, trackId, timescale, out);
+                    appendFragment(buf, pos, (int) size, trackId, timescale,
+                            data.length, dataCursor, out);
                 }
                 pos += (int) size;
             }
@@ -117,15 +119,17 @@ final class Fmp4Parser {
     }
 
     private static void appendFragment(ByteBuffer buf, int moofStart, int moofSize,
-                                       int trackId, long timescale, List<Sample> out) {
+                                       int trackId, long timescale, int dataLength,
+                                       long[] dataCursor, List<Sample> out) {
         int moofEnd = moofStart + moofSize;
         for (int traf : children(buf, moofStart + 8, moofEnd, "traf")) {
-            appendTraf(buf, traf, moofStart, trackId, timescale, out);
+            appendTraf(buf, traf, moofStart, trackId, timescale, dataLength, dataCursor, out);
         }
     }
 
     private static void appendTraf(ByteBuffer buf, int traf, int moofStart,
-                                   int trackId, long timescale, List<Sample> out) {
+                                   int trackId, long timescale, int dataLength,
+                                   long[] dataCursor, List<Sample> out) {
         int trafEnd = boxEnd(buf, traf - 8);
 
         int tfhd = payload(buf, traf, trafEnd, "tfhd");
@@ -134,7 +138,9 @@ final class Fmp4Parser {
         int tfTrack = buf.getInt(tfhd + 4);
         if (tfTrack != trackId) return;
         int p = tfhd + 8;
-        long baseDataOffset = moofStart;
+        // Spec default: the base is the end of the previous fragment's data
+        // unless the box is explicit or flagged default-base-is-moof.
+        long baseDataOffset = (tfFlags & 0x020000) != 0 ? moofStart : dataCursor[0];
         long defaultSize = 0;
         long defaultDuration = 0;
         long defaultFlags = 0;
@@ -165,14 +171,15 @@ final class Fmp4Parser {
         long runningOffset = baseDataOffset;
         for (int trun : children(buf, traf, trafEnd, "trun")) {
             runningOffset = appendTrun(buf, trun, runningOffset, defaultDuration,
-                    defaultSize, defaultFlags, dts, timescale, out);
+                    defaultSize, defaultFlags, dts, timescale, dataLength, out);
         }
+        dataCursor[0] = runningOffset;
     }
 
     /** Appends one trun's samples; returns the next data offset. */
     private static long appendTrun(ByteBuffer buf, int trun, long runningOffset,
                                    long defaultDuration, long defaultSize, long defaultFlags,
-                                   long dts, long timescale, List<Sample> out) {
+                                   long dts, long timescale, int dataLength, List<Sample> out) {
         int trFlags = buf.getInt(trun) & 0xFFFFFF;
         int count = buf.getInt(trun + 4);
         int r = trun + 8;
@@ -208,7 +215,11 @@ final class Fmp4Parser {
             }
             boolean sync = ((flags >> 16) & 0x1) == 0; // not sample_is_non_sync
             long ptsUs = (dts + cto) * 1_000_000L / timescale;
-            out.add(new Sample(offset, (int) size, ptsUs, sync));
+            // Never hand the codec a range beyond the file (offset drift
+            // from an unusual base offset would otherwise throw).
+            if (size > 0 && offset >= 0 && offset + size <= dataLength) {
+                out.add(new Sample(offset, (int) size, ptsUs, sync));
+            }
             offset += size;
             dts += duration;
         }
