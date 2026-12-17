@@ -36,12 +36,12 @@ final class LiveArtworkFetcher {
     private static final long MAX_MANIFEST_BYTES = 1024 * 1024;
     private static final long MAX_SOURCE_BYTES = 32L * 1024 * 1024;
     // Community clips can run a minute or more. Sample the whole clip at
-    // roughly 5 fps downscaled to 360px: at 12 fps the full clip would need
-    // ~700 frames and blow the payload cap, while 5 fps plays the complete
-    // video story with steppy but continuous motion.
-    private static final int OUTPUT_SIZE = 360;
-    private static final long FRAME_INTERVAL_MS = 200;
-    private static final int MAX_FRAMES = 240;
+    // 8 fps downscaled to 320px: at 12 fps the full clip would need ~700
+    // frames and blow the payload cap, while 8 fps plays the complete
+    // video story with choppy-but-continuous motion.
+    private static final int OUTPUT_SIZE = 320;
+    private static final long FRAME_INTERVAL_MS = 125;
+    private static final int MAX_FRAMES = 520;
     private static final long FALLBACK_WINDOW_MS = 4_000;
 
     private static List<CommunityCanvasIndex.Entry> cachedEntries = List.of();
