@@ -19,14 +19,11 @@ import android.graphics.drawable.Animatable;
  */
 final class ProceduralMotionDrawable extends Drawable implements Animatable {
 
-    // Temporary fast cycle so motion and the debug indicator are easy to
-    // judge during testing. Slow this down again (about 7 to 12 seconds)
-    // before release.
-    private static final long CYCLE_MS = 4_000;
+    /** One zoom-in and back cycle; slow enough to read as ambient motion. */
+    private static final long CYCLE_MS = 10_000;
 
     private final Bitmap bitmap;
     private final Paint paint = new Paint(Paint.FILTER_BITMAP_FLAG);
-    private final Paint indicatorPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
 
     private ValueAnimator animator;
     private float progress;
@@ -88,24 +85,6 @@ final class ProceduralMotionDrawable extends Drawable implements Animatable {
         canvas.clipRect(bounds);
         canvas.drawBitmap(bitmap, null, new RectF(dx, dy, dx + scaledW, dy + scaledH), paint);
         canvas.restore();
-        drawDebugIndicator(canvas, bounds);
-    }
-
-    // Temporary indicator so motion is visible on busy covers; remove
-    // this method and its call to drop it.
-    private void drawDebugIndicator(Canvas canvas, Rect bounds) {
-        int alpha = (int) (255 * (0.25f + 0.75f * progress));
-        indicatorPaint.setColor(0xFF00E5FF);
-        indicatorPaint.setAlpha(alpha);
-        indicatorPaint.setStyle(Paint.Style.STROKE);
-        indicatorPaint.setStrokeWidth(Math.max(3f, bounds.width() * 0.02f));
-        float inset = indicatorPaint.getStrokeWidth();
-        canvas.drawRect(bounds.left + inset, bounds.top + inset,
-                bounds.right - inset, bounds.bottom - inset, indicatorPaint);
-        indicatorPaint.setStyle(Paint.Style.FILL);
-        float radius = bounds.width() * 0.05f;
-        canvas.drawCircle(bounds.right - radius * 2.5f, bounds.top + radius * 2.5f,
-                radius, indicatorPaint);
     }
 
     @Override

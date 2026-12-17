@@ -197,3 +197,7 @@ MotionArt now fetches genuine live artwork from the community canvas index (BitC
 ## 2026-12-17: live sampling finalized for v1 (adaptive stride)
 
 Owner decision: keep adaptive stride-to-fit sampling for v1. The fetcher samples the whole clip at 8 fps / 320px, then strides frames (doubling delay) until the GIF fits under the payload cap, so frame rate adapts per clip instead of failing (Dracula landed at 236 frames, ~4 fps effective, 9.5 MB). A fixed 256px/8fps variant was considered and rejected for v1; smoothness beyond this needs a real video renderer (FR-043, deferred) or measured decoded-memory headroom to raise caps. Verified on device: gen=91 applied, screenshots show progression through the full clip.
+
+## 2026-12-17: release motion cleanup
+
+The temporary cyan debug indicator is removed and the procedural zoom/pan cycle is slowed from the 4-second test value to 10 seconds (within the recorded 7 to 12 second release target), so the motion reads as ambient rather than distracting. Live clips are unaffected: their timing comes from the sampled GIF.
