@@ -2,8 +2,15 @@ package com.starboii.motionart;
 
 import android.content.Context;
 import android.graphics.Bitmap;
+import android.graphics.ImageFormat;
+import android.media.Image;
+import android.media.MediaCodec;
+import android.media.MediaExtractor;
+import android.media.MediaFormat;
 import android.media.MediaMetadataRetriever;
 import android.util.Log;
+
+import java.nio.ByteBuffer;
 
 import java.io.ByteArrayOutputStream;
 import java.io.File;
@@ -43,6 +50,8 @@ final class LiveArtworkFetcher {
     private static final int OUTPUT_SIZE = 320;
     private static final long FRAME_INTERVAL_MS = 125;
     private static final int MAX_FRAMES = 520;
+    /** Frames kept in memory during a codec decode (even clip coverage). */
+    private static final int MAX_KEPT_FRAMES = 240;
     private static final int MAX_GIF_BYTES = 15 * 1024 * 1024;
     private static final long FALLBACK_WINDOW_MS = 4_000;
 
@@ -218,6 +227,17 @@ final class LiveArtworkFetcher {
     }
 
     private static byte[] transcode(File videoFile) throws Exception {
+        byte[] gif = transcodeWithRetriever(videoFile);
+        if (gif == null) {
+            // HLS-assembled fragmented MP4 can open yet produce no frames
+            // through the retriever; the codec path decodes it properly.
+            Log.i(TAG, "live-artwork: retriever decode empty, using codec path");
+            gif = transcodeWithCodec(videoFile);
+        }
+        return gif;
+    }
+
+    private static byte[] transcodeWithRetriever(File videoFile) throws Exception {
         MediaMetadataRetriever retriever = new MediaMetadataRetriever();
         try {
             retriever.setDataSource(videoFile.getAbsolutePath());
@@ -251,46 +271,183 @@ final class LiveArtworkFetcher {
             Log.i(TAG, "live-artwork: sampled " + frames.size() + " frames"
                     + " delayCs=" + delayCs + " windowMs=" + windowMs
                     + " durationMs=" + durationMs);
-            byte[] gif = GifEncoder.encode(size, size, palette, frames, delayCs);
-            // Frame cost varies by content; if this clip encodes over the
-            // envelope cap, stride the sampled frames (delay doubles each
-            // pass) and re-encode until it fits - adapting fps per clip
-            // instead of failing the whole live fetch.
-            while (gif.length > MAX_GIF_BYTES && frames.size() > 48) {
-                List<byte[]> strides = new ArrayList<>((frames.size() + 1) / 2);
-                for (int i = 0; i < frames.size(); i += 2) {
-                    strides.add(frames.get(i));
-                }
-                frames = strides;
-                delayCs *= 2;
-                gif = GifEncoder.encode(size, size, palette, frames, delayCs);
-                Log.i(TAG, "live-artwork: strided to " + frames.size() + " frames"
-                        + " delayCs=" + delayCs + " bytes=" + gif.length);
-            }
-            if (gif.length > PayloadEnvelope.MAX_PAYLOAD_BYTES) return null;
-            GifHeader.requireWithinLimits(GifHeader.parse(gif),
-                    GifHeader.MAX_DIMENSION, GifHeader.MAX_FRAMES);
-            return gif;
+            return encodeGif(size, palette, frames, delayCs);
         } finally {
             retriever.release();
         }
     }
 
+    /**
+     * Single-pass MediaCodec decode for streams the retriever cannot
+     * render (HLS fMP4). Frames are kept with even coverage of the whole
+     * clip: fill to {@link #MAX_KEPT_FRAMES}, then drop every other frame
+     * whenever the cap is reached, so the final set spans the clip.
+     */
+    private static byte[] transcodeWithCodec(File videoFile) throws Exception {
+        MediaExtractor extractor = new MediaExtractor();
+        MediaCodec codec = null;
+        try {
+            extractor.setDataSource(videoFile.getAbsolutePath());
+            int track = -1;
+            MediaFormat format = null;
+            for (int i = 0; i < extractor.getTrackCount(); i++) {
+                MediaFormat f = extractor.getTrackFormat(i);
+                String mime = f.getString(MediaFormat.KEY_MIME);
+                if (mime != null && mime.startsWith("video/")) {
+                    track = i;
+                    format = f;
+                    break;
+                }
+            }
+            if (track < 0 || format == null) return null;
+            extractor.selectTrack(track);
+            String mime = format.getString(MediaFormat.KEY_MIME);
+            codec = MediaCodec.createDecoderByType(mime);
+            codec.configure(format, null, null, 0);
+            codec.start();
+            long durationUs = format.containsKey(MediaFormat.KEY_DURATION)
+                    ? format.getLong(MediaFormat.KEY_DURATION) : 0;
+            long slotUs = durationUs > 0
+                    ? Math.max(FRAME_INTERVAL_MS * 1000L, durationUs / MAX_KEPT_FRAMES)
+                    : 0;
+            long nextSlotUs = 0;
+            int size = OUTPUT_SIZE;
+            int[] pixels = new int[size * size];
+            int[] palette = null;
+            List<byte[]> frames = new ArrayList<>();
+            long lastPtsUs = 0;
+            boolean inputDone = false;
+            boolean outputDone = false;
+            MediaCodec.BufferInfo info = new MediaCodec.BufferInfo();
+            while (!outputDone) {
+                if (!inputDone) {
+                    int inIndex = codec.dequeueInputBuffer(10_000);
+                    if (inIndex >= 0) {
+                        ByteBuffer inBuf = codec.getInputBuffer(inIndex);
+                        int sampleSize = inBuf == null ? -1 : extractor.readSampleData(inBuf, 0);
+                        if (sampleSize < 0) {
+                            codec.queueInputBuffer(inIndex, 0, 0, 0,
+                                    MediaCodec.BUFFER_FLAG_END_OF_STREAM);
+                            inputDone = true;
+                        } else {
+                            codec.queueInputBuffer(inIndex, 0, sampleSize,
+                                    extractor.getSampleTime(), 0);
+                            extractor.advance();
+                        }
+                    }
+                }
+                int outIndex = codec.dequeueOutputBuffer(info, 10_000);
+                if (outIndex >= 0) {
+                    if ((info.flags & MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0) {
+                        outputDone = true;
+                    }
+                    boolean keep = slotUs == 0 || info.presentationTimeUs >= nextSlotUs;
+                    if (keep && info.size > 0) {
+                        Image image = codec.getOutputImage(outIndex);
+                        if (image != null) {
+                            yuvToArgb(image, pixels, size);
+                            if (palette == null) {
+                                palette = GifQuantizer.quantize(pixels, 256);
+                            }
+                            frames.add(GifQuantizer.index(pixels, palette));
+                            lastPtsUs = info.presentationTimeUs;
+                            if (slotUs > 0) nextSlotUs = info.presentationTimeUs + slotUs;
+                            if (frames.size() > MAX_KEPT_FRAMES) {
+                                List<byte[]> half = new ArrayList<>(frames.size() / 2);
+                                for (int i = 0; i < frames.size(); i += 2) half.add(frames.get(i));
+                                frames = half;
+                            }
+                        }
+                    }
+                    codec.releaseOutputBuffer(outIndex, false);
+                }
+            }
+            if (frames.size() < 2 || palette == null) return null;
+            long totalUs = durationUs > 0 ? durationUs : lastPtsUs;
+            int delayCs = (int) Math.max(2,
+                    Math.round(totalUs / (double) frames.size() / 10_000.0));
+            Log.i(TAG, "live-artwork: codec decoded " + frames.size() + " frames"
+                    + " delayCs=" + delayCs + " durationUs=" + durationUs
+                    + " lastPtsUs=" + lastPtsUs);
+            return encodeGif(size, palette, frames, delayCs);
+        } finally {
+            if (codec != null) {
+                try {
+                    codec.stop();
+                } catch (Throwable ignored) {
+                }
+                codec.release();
+            }
+            extractor.release();
+        }
+    }
+
+    /** Cover-fits one decoded YUV frame into {@code size} square ARGB pixels. */
+    private static void yuvToArgb(Image image, int[] out, int size) {
+        Image.Plane[] planes = image.getPlanes();
+        java.nio.ByteBuffer yBuf = planes[0].getBuffer();
+        java.nio.ByteBuffer uBuf = planes[1].getBuffer();
+        java.nio.ByteBuffer vBuf = planes[2].getBuffer();
+        int yRow = planes[0].getRowStride();
+        int yPix = planes[0].getPixelStride();
+        int uRow = planes[1].getRowStride();
+        int uPix = planes[1].getPixelStride();
+        int vRow = planes[2].getRowStride();
+        int vPix = planes[2].getPixelStride();
+        int srcW = image.getWidth();
+        int srcH = image.getHeight();
+        int side = Math.min(srcW, srcH);
+        int x0 = (srcW - side) / 2;
+        int y0 = (srcH - side) / 2;
+        int i = 0;
+        for (int dy = 0; dy < size; dy++) {
+            int sy = y0 + dy * side / size;
+            for (int dx = 0; dx < size; dx++) {
+                int sx = x0 + dx * side / size;
+                int y = (yBuf.get(sy * yRow + sx * yPix) & 0xFF) - 16;
+                int u = (uBuf.get((sy / 2) * uRow + (sx / 2) * uPix) & 0xFF) - 128;
+                int v = (vBuf.get((sy / 2) * vRow + (sx / 2) * vPix) & 0xFF) - 128;
+                int r = clamp8((298 * y + 409 * v + 128) >> 8);
+                int g = clamp8((298 * y - 100 * u - 208 * v + 128) >> 8);
+                int b = clamp8((298 * y + 516 * u + 128) >> 8);
+                out[i++] = 0xFF000000 | (r << 16) | (g << 8) | b;
+            }
+        }
+    }
+
+    private static int clamp8(int value) {
+        return value < 0 ? 0 : Math.min(value, 255);
+    }
+
+    /** Encodes frames, striding (delay doubles) until the payload fits. */
+    private static byte[] encodeGif(int size, int[] palette, List<byte[]> frames,
+                                   int delayCs) throws Exception {
+        byte[] gif = GifEncoder.encode(size, size, palette, frames, delayCs);
+        // Frame cost varies by content; if this clip encodes over the
+        // envelope cap, stride the frames and re-encode until it fits -
+        // adapting fps per clip instead of failing the whole live fetch.
+        while (gif.length > MAX_GIF_BYTES && frames.size() > 48) {
+            List<byte[]> strides = new ArrayList<>((frames.size() + 1) / 2);
+            for (int i = 0; i < frames.size(); i += 2) {
+                strides.add(frames.get(i));
+            }
+            frames = strides;
+            delayCs *= 2;
+            gif = GifEncoder.encode(size, size, palette, frames, delayCs);
+            Log.i(TAG, "live-artwork: strided to " + frames.size() + " frames"
+                    + " delayCs=" + delayCs + " bytes=" + gif.length);
+        }
+        if (gif.length > PayloadEnvelope.MAX_PAYLOAD_BYTES) return null;
+        GifHeader.requireWithinLimits(GifHeader.parse(gif),
+                GifHeader.MAX_DIMENSION, GifHeader.MAX_FRAMES);
+        return gif;
+    }
+
     private static Bitmap sampleFrame(MediaMetadataRetriever retriever,
                                       long windowMs, int frameCount, int index) {
         long timeUs = windowMs * 1000L * index / frameCount;
-        Bitmap frame = retriever.getFrameAtTime(timeUs,
+        return retriever.getFrameAtTime(timeUs,
                 MediaMetadataRetriever.OPTION_CLOSEST);
-        if (frame == null && index == 0) {
-            // Probe: HLS-assembled fMP4 sometimes refuses CLOSEST while a
-            // sync frame still decodes. Log enough to decide the next step.
-            Bitmap sync = retriever.getFrameAtTime(timeUs,
-                    MediaMetadataRetriever.OPTION_CLOSEST_SYNC);
-            Log.i(TAG, "live-artwork: probe first frame null; sync="
-                    + (sync != null) + " durationMs=" + windowMs);
-            if (sync != null) sync.recycle();
-        }
-        return frame;
     }
 
     private static Bitmap centerSquareScaled(Bitmap source, int size) {
