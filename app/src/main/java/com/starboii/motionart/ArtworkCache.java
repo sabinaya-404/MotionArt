@@ -114,7 +114,7 @@ final class ArtworkCache {
             throw new java.io.IOException("cache rename failed for " + fileName);
         }
         long now = System.currentTimeMillis();
-        index.put(new CacheIndex.Entry(fileName, env.trackKey, encoded.length, now, now));
+        index.put(new CacheIndex.Entry(fileName, encoded.length, now, now));
         maintain(now);
         persistIndex();
         return env;
@@ -144,8 +144,11 @@ final class ArtworkCache {
                 persistIndex();
                 return null;
             }
+            // Touch in memory only: rewriting the whole index on every
+            // read is wasted I/O. The access time reaches disk on the next
+            // write/delete persist; eviction order after a restart may be
+            // slightly stale, which is harmless for LRU at this scale.
             index.touch(fileName, now);
-            persistIndex();
             return env;
         } catch (Exception e) {
             if (isAuthenticationFailure(e) || e instanceof java.io.IOException) {
@@ -245,7 +248,7 @@ final class ArtworkCache {
                 byte[] encoded = Files.readAllBytes(f.toPath());
                 CacheEntryCodec.Header header = CacheEntryCodec.readHeader(encoded);
                 long mtime = f.lastModified();
-                rebuilt.put(new CacheIndex.Entry(f.getName(), header.trackKey(),
+                rebuilt.put(new CacheIndex.Entry(f.getName(),
                         f.length(), mtime, mtime));
             } catch (Exception e) {
                 Log.w(TAG, "cache entry header unreadable, will sweep: " + f.getName(), e);

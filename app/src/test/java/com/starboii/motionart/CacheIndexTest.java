@@ -10,7 +10,7 @@ import org.junit.Test;
 public class CacheIndexTest {
 
     private static CacheIndex.Entry entry(String name, long size, long stored, long accessed) {
-        return new CacheIndex.Entry(name, "track-" + name, size, stored, accessed);
+        return new CacheIndex.Entry(name, size, stored, accessed);
     }
 
     @Test
@@ -20,7 +20,7 @@ public class CacheIndexTest {
         index.put(entry("b.enc", 250, 0, 0));
         assertEquals(2, index.size());
         assertEquals(350, index.totalBytes());
-        assertEquals("track-a.enc", index.get("a.enc").trackKey);
+        assertEquals(100, index.get("a.enc").sizeBytes);
     }
 
     @Test
@@ -62,12 +62,32 @@ public class CacheIndexTest {
     public void serializationRoundTrips() {
         CacheIndex index = new CacheIndex(1_000, 10_000);
         index.put(entry("a.enc", 111, 7, 8));
-        index.put(new CacheIndex.Entry("b.enc", "track with | pipe", 222, 9, 10));
+        index.put(new CacheIndex.Entry("b.enc", 222, 9, 10));
 
-        CacheIndex restored = CacheIndex.deserialize(index.serialize(), 1_000, 10_000);
+        String serialized = index.serialize();
+        // Track keys are no longer stored in the index (privacy): the
+        // serialized form must not contain a track identity field.
+        assertEquals(4, serialized.split("\n")[0].split("\\|", -1).length);
+
+        CacheIndex restored = CacheIndex.deserialize(serialized, 1_000, 10_000);
         assertEquals(2, restored.size());
         assertEquals(333, restored.totalBytes());
-        assertEquals("track with | pipe", restored.get("b.enc").trackKey);
+        assertEquals(222, restored.get("b.enc").sizeBytes);
+        assertEquals(8, restored.get("a.enc").lastAccessMs);
+    }
+
+    @Test
+    public void legacyFiveFieldLinesStillParse() {
+        // Legacy format: base64(file) | base64(trackKey) | size | stored | accessed
+        String legacy = java.util.Base64.getEncoder().encodeToString(
+                        "a.enc".getBytes(java.nio.charset.StandardCharsets.UTF_8))
+                + "|" + java.util.Base64.getEncoder().encodeToString(
+                        "secret track".getBytes(java.nio.charset.StandardCharsets.UTF_8))
+                + "|111|7|8";
+        CacheIndex restored = CacheIndex.deserialize(legacy, 1_000, 10_000);
+        assertEquals(1, restored.size());
+        assertEquals(111, restored.get("a.enc").sizeBytes);
+        assertEquals(7, restored.get("a.enc").storedAtMs);
         assertEquals(8, restored.get("a.enc").lastAccessMs);
     }
 }

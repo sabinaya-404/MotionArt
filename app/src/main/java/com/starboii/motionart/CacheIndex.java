@@ -17,15 +17,13 @@ final class CacheIndex {
 
     static final class Entry {
         final String fileName;
-        final String trackKey;
         final long sizeBytes;
         final long storedAtMs;
         long lastAccessMs;
 
-        Entry(String fileName, String trackKey, long sizeBytes,
+        Entry(String fileName, long sizeBytes,
               long storedAtMs, long lastAccessMs) {
             this.fileName = fileName;
-            this.trackKey = trackKey;
             this.sizeBytes = sizeBytes;
             this.storedAtMs = storedAtMs;
             this.lastAccessMs = lastAccessMs;
@@ -103,8 +101,6 @@ final class CacheIndex {
         for (Entry e : entries.values()) {
             if (sb.length() > 0) sb.append('\n');
             sb.append(encoder.encodeToString(e.fileName.getBytes(StandardCharsets.UTF_8)))
-                    .append('|')
-                    .append(encoder.encodeToString(e.trackKey.getBytes(StandardCharsets.UTF_8)))
                     .append('|').append(e.sizeBytes)
                     .append('|').append(e.storedAtMs)
                     .append('|').append(e.lastAccessMs);
@@ -119,15 +115,17 @@ final class CacheIndex {
         for (String line : data.split("\n")) {
             if (line.isBlank()) continue;
             String[] parts = line.split("\\|", -1);
-            if (parts.length != 5) {
+            // Current format has 4 fields; legacy 5-field lines carried a
+            // plaintext track key (dropped for privacy) and still parse.
+            if (parts.length != 4 && parts.length != 5) {
                 throw new IllegalArgumentException("malformed index line");
             }
             String fileName = new String(decoder.decode(parts[0]), StandardCharsets.UTF_8);
-            String trackKey = new String(decoder.decode(parts[1]), StandardCharsets.UTF_8);
-            index.put(new Entry(fileName, trackKey,
-                    Long.parseLong(parts[2]),
-                    Long.parseLong(parts[3]),
-                    Long.parseLong(parts[4])));
+            int base = parts.length == 5 ? 2 : 1;
+            index.put(new Entry(fileName,
+                    Long.parseLong(parts[base]),
+                    Long.parseLong(parts[base + 1]),
+                    Long.parseLong(parts[base + 2])));
         }
         return index;
     }
