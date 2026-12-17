@@ -194,9 +194,11 @@ final class Fmp4Parser {
     }
 
     private static String tag(ByteBuffer buf, int at) {
-        byte[] b = new byte[4];
-        buf.get(at, b);
-        return new String(b, StandardCharsets.US_ASCII);
+        // Indexed single-byte reads only: Android's ByteBuffer lacks the
+        // JDK 17 absolute bulk get(int, byte[]) that desugaring passes.
+        char[] c = new char[4];
+        for (int i = 0; i < 4; i++) c[i] = (char) (buf.get(at + i) & 0xFF);
+        return new String(c);
     }
 
     /** Payload start (after size+tag) of the first child box named tag. */
