@@ -42,6 +42,7 @@ final class LiveArtworkFetcher {
     private static final int OUTPUT_SIZE = 320;
     private static final long FRAME_INTERVAL_MS = 125;
     private static final int MAX_FRAMES = 520;
+    private static final int MAX_GIF_BYTES = 15 * 1024 * 1024;
     private static final long FALLBACK_WINDOW_MS = 4_000;
 
     private static List<CommunityCanvasIndex.Entry> cachedEntries = List.of();
@@ -147,6 +148,22 @@ final class LiveArtworkFetcher {
                     + " delayCs=" + delayCs + " windowMs=" + windowMs
                     + " durationMs=" + durationMs);
             byte[] gif = GifEncoder.encode(size, size, palette, frames, delayCs);
+            // Frame cost varies by content; if this clip encodes over the
+            // envelope cap, stride the sampled frames (delay doubles each
+            // pass) and re-encode until it fits - adapting fps per clip
+            // instead of failing the whole live fetch.
+            while (gif.length > MAX_GIF_BYTES && frames.size() > 48) {
+                List<byte[]> strides = new ArrayList<>((frames.size() + 1) / 2);
+                for (int i = 0; i < frames.size(); i += 2) {
+                    strides.add(frames.get(i));
+                }
+                frames = strides;
+                delayCs *= 2;
+                gif = GifEncoder.encode(size, size, palette, frames, delayCs);
+                Log.i(TAG, "live-artwork: strided to " + frames.size() + " frames"
+                        + " delayCs=" + delayCs + " bytes=" + gif.length);
+            }
+            if (gif.length > PayloadEnvelope.MAX_PAYLOAD_BYTES) return null;
             GifHeader.requireWithinLimits(GifHeader.parse(gif),
                     GifHeader.MAX_DIMENSION, GifHeader.MAX_FRAMES);
             return gif;
