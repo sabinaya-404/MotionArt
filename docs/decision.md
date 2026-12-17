@@ -181,3 +181,7 @@ Owner decision: single-APK distribution is formalized for v1. One APK carries bo
 ## 2026-12-17: release mechanics (signing, versioning)
 
 Owner decision: the signing keystore is generated and held by the owner outside the repository (backed up, never committed; credentials via gitignored local properties at release time). Versioning stays manual: versionCode integer and versionName bumped per release, git tag per release (vX.Y.Z). CI keeps building unsigned debug; release signing is wired locally when the release step is performed. No signing secrets in GitHub.
+
+## 2026-12-17: motion finalization stalled pending references
+
+Owner decision: motion tuning waits for owner-supplied reference videos/artwork. Current procedural zoom/pan and baked ping-pong loop are interim, not final. When references arrive, only motion parameters/effects in ArtworkBaker and ProceduralMotionDrawable change; encoder, quantizer, cache, and transport stay as they are. The temporary cyan indicator and 4-second test cycle still need release cleanup before tagging.
