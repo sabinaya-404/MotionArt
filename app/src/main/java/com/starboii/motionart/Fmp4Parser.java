@@ -170,32 +170,38 @@ final class Fmp4Parser {
 
         long runningOffset = baseDataOffset;
         for (int trun : children(buf, traf, trafEnd, "trun")) {
-            runningOffset = appendTrun(buf, trun, runningOffset, defaultDuration,
-                    defaultSize, defaultFlags, dts, timescale, dataLength, out);
+            runningOffset = appendTrun(buf, trun, baseDataOffset, runningOffset,
+                    defaultDuration, defaultSize, defaultFlags, dts, timescale,
+                    dataLength, out);
         }
         dataCursor[0] = runningOffset;
     }
 
     /** Appends one trun's samples; returns the next data offset. */
-    private static long appendTrun(ByteBuffer buf, int trun, long runningOffset,
+    private static long appendTrun(ByteBuffer buf, int trun, long baseDataOffset,
+                                   long runningOffset,
                                    long defaultDuration, long defaultSize, long defaultFlags,
                                    long dts, long timescale, int dataLength, List<Sample> out) {
         int trFlags = buf.getInt(trun) & 0xFFFFFF;
         int count = buf.getInt(trun + 4);
         int r = trun + 8;
+        // A trun's data offset is relative to the traf base, not to where
+        // the previous trun's data ended; without one, data continues.
         long offset = runningOffset;
         if ((trFlags & 0x01) != 0) {
-            offset += buf.getInt(r);
+            offset = baseDataOffset + buf.getInt(r);
             r += 4;
         }
+        long firstFlags = -1;
         if ((trFlags & 0x04) != 0) {
-            defaultFlags = Integer.toUnsignedLong(buf.getInt(r));
+            // Applies to the first sample only; the rest use tfhd defaults.
+            firstFlags = Integer.toUnsignedLong(buf.getInt(r));
             r += 4;
         }
         for (int i = 0; i < count; i++) {
             long duration = defaultDuration;
             long size = defaultSize;
-            long flags = defaultFlags;
+            long flags = i == 0 && firstFlags >= 0 ? firstFlags : defaultFlags;
             long cto = 0;
             if ((trFlags & 0x100) != 0) {
                 duration = Integer.toUnsignedLong(buf.getInt(r));

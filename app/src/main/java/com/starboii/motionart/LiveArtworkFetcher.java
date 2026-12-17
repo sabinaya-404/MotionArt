@@ -8,6 +8,7 @@ import android.media.MediaCodec;
 import android.media.MediaExtractor;
 import android.media.MediaFormat;
 import android.media.MediaMetadataRetriever;
+import android.media.MediaMuxer;
 import android.util.Log;
 
 import java.nio.ByteBuffer;
@@ -120,7 +121,7 @@ final class LiveArtworkFetcher {
     }
 
     /** Downloads an MP4 clip directly, or assembles an HLS (.m3u8) stream. */
-    private static boolean downloadSource(String url, File dest) {
+    static boolean downloadSource(String url, File dest) {
         if (CommunityCanvasIndex.isMp4(url)) {
             return download(url, dest, MAX_SOURCE_BYTES);
         }
@@ -279,7 +280,7 @@ final class LiveArtworkFetcher {
         }
     }
 
-    private static byte[] transcode(File videoFile) throws Exception {
+    static byte[] transcode(File videoFile) throws Exception {
         byte[] gif = transcodeWithRetriever(videoFile);
         if (gif == null) {
             // HLS-assembled fragmented MP4 can open yet produce no frames
@@ -299,7 +300,7 @@ final class LiveArtworkFetcher {
      * HLS CMAF streams on this build).
      */
     private static byte[] transcodeWithFmp4(File videoFile) {
-        MediaCodec codec = null;
+        File muxed = null;
         try {
             byte[] data = java.nio.file.Files.readAllBytes(videoFile.toPath());
             if (data.length > MAX_SOURCE_BYTES) return null;
@@ -309,91 +310,67 @@ final class LiveArtworkFetcher {
                     Fmp4Parser.parseSamples(data, track.trackId(), track.timescale());
             if (samples == null) return null;
 
+            int syncCount = 0;
+            for (Fmp4Parser.Sample s : samples) if (s.sync()) syncCount++;
+            Log.i(TAG, "live-artwork: fmp4 path samples=" + samples.size()
+                    + " sync=" + syncCount
+                    + " " + track.width() + "x" + track.height()
+                    + " timescale=" + track.timescale());
+
+            // Hand-feeding the codec from a raw fMP4 stream is unreliable on
+            // device decoders (they drop nearly all frames), so remux the
+            // parsed samples into a plain MP4 and decode it the normal way.
+            muxed = new File(videoFile.getParentFile(),
+                    "remux-" + System.nanoTime() + ".mp4");
+            muxToMp4(data, track, samples, muxed);
+            Log.i(TAG, "live-artwork: remuxed bytes=" + muxed.length());
+            byte[] gif = transcodeWithRetriever(muxed);
+            return gif != null ? gif : transcodeWithCodec(muxed);
+        } catch (Throwable t) {
+            Log.w(TAG, "live-artwork: fmp4 decode failed", t);
+            return null;
+        } finally {
+            if (muxed != null) {
+                //noinspection ResultOfMethodCallIgnored
+                muxed.delete();
+            }
+        }
+    }
+
+    /** Writes decoded samples as a standard MP4 the platform can demux. */
+    private static void muxToMp4(byte[] data, Fmp4Parser.Track track,
+                                 List<Fmp4Parser.Sample> samples, File out)
+            throws Exception {
+        MediaMuxer muxer = new MediaMuxer(out.getAbsolutePath(),
+                MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4);
+        try {
             MediaFormat format = MediaFormat.createVideoFormat(
                     "video/avc", track.width(), track.height());
             format.setByteBuffer("csd-0", ByteBuffer.wrap(track.csd0()));
             if (track.csd1() != null) {
                 format.setByteBuffer("csd-1", ByteBuffer.wrap(track.csd1()));
             }
-            codec = MediaCodec.createDecoderByType("video/avc");
-            codec.configure(format, null, null, 0);
-            codec.start();
-
-            int size = OUTPUT_SIZE;
-            int[] pixels = new int[size * size];
-            int[] palette = null;
-            List<byte[]> frames = new ArrayList<>();
-            long lastPtsUs = 0;
-            int next = 0;
-            int outputs = 0;
-            int nullImages = 0;
-            boolean inputDone = false;
-            boolean outputDone = false;
+            format.setInteger(MediaFormat.KEY_FRAME_RATE, 30);
+            int muxTrack = muxer.addTrack(format);
+            muxer.start();
             MediaCodec.BufferInfo info = new MediaCodec.BufferInfo();
-            Log.i(TAG, "live-artwork: fmp4 path samples=" + samples.size()
-                    + " " + track.width() + "x" + track.height()
-                    + " timescale=" + track.timescale());
-            while (!outputDone) {
-                if (!inputDone) {
-                    int inIndex = codec.dequeueInputBuffer(10_000);
-                    if (inIndex >= 0) {
-                        if (next < samples.size()) {
-                            Fmp4Parser.Sample sample = samples.get(next++);
-                            ByteBuffer in = codec.getInputBuffer(inIndex);
-                            if (in == null) return null;
-                            in.clear();
-                            in.put(data, (int) sample.offset(), sample.size());
-                            codec.queueInputBuffer(inIndex, 0, sample.size(),
-                                    sample.ptsUs(), 0);
-                        } else {
-                            codec.queueInputBuffer(inIndex, 0, 0, 0,
-                                    MediaCodec.BUFFER_FLAG_END_OF_STREAM);
-                            inputDone = true;
-                        }
-                    }
-                }
-                int outIndex = codec.dequeueOutputBuffer(info, 10_000);
-                if (outIndex == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
-                    Log.i(TAG, "live-artwork: codec output format "
-                            + codec.getOutputFormat());
-                } else if (outIndex >= 0) {
-                    if ((info.flags & MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0) {
-                        outputDone = true;
-                    }
-                    if (info.size > 0) {
-                        outputs++;
-                        Image image = codec.getOutputImage(outIndex);
-                        if (image != null) {
-                            yuvToArgb(image, pixels, size);
-                            palette = addFrame(pixels, frames, palette);
-                            lastPtsUs = info.presentationTimeUs;
-                        } else {
-                            nullImages++;
-                        }
-                    }
-                    codec.releaseOutputBuffer(outIndex, false);
-                }
+            for (int i = 0; i < samples.size(); i++) {
+                Fmp4Parser.Sample sample = samples.get(i);
+                // Uniform timing in decode order: the original pts are
+                // B-frame reordered and muxers require chronological data.
+                info.set(0, sample.size(), i * 33_333L,
+                        sample.sync() ? MediaCodec.BUFFER_FLAG_KEY_FRAME : 0);
+                ByteBuffer frame = ByteBuffer.allocate(sample.size());
+                frame.put(data, (int) sample.offset(), sample.size());
+                frame.flip();
+                muxer.writeSampleData(muxTrack, frame, info);
             }
-            Log.i(TAG, "live-artwork: fmp4 end outputs=" + outputs
-                    + " nullImages=" + nullImages + " frames=" + frames.size()
-                    + " lastPtsUs=" + lastPtsUs);
-            if (frames.size() < 2 || palette == null) return null;
-            int delayCs = (int) Math.max(2,
-                    Math.round(lastPtsUs / (double) frames.size() / 10_000.0));
-            Log.i(TAG, "live-artwork: fmp4 decoded " + frames.size()
-                    + " frames delayCs=" + delayCs + " lastPtsUs=" + lastPtsUs);
-            return encodeGif(size, palette, frames, delayCs);
-        } catch (Throwable t) {
-            Log.w(TAG, "live-artwork: fmp4 decode failed", t);
-            return null;
         } finally {
-            if (codec != null) {
-                try {
-                    codec.stop();
-                } catch (Throwable ignored) {
-                }
-                codec.release();
+            try {
+                muxer.stop();
+            } catch (Throwable ignored) {
             }
+            muxer.release();
         }
     }
 
