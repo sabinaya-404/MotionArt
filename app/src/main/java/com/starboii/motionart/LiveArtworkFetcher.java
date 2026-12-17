@@ -35,12 +35,14 @@ final class LiveArtworkFetcher {
     private static final long MANIFEST_TTL_MS = 30L * 60 * 1000;
     private static final long MAX_MANIFEST_BYTES = 1024 * 1024;
     private static final long MAX_SOURCE_BYTES = 32L * 1024 * 1024;
-    // Community clips can run a minute or more; sampling the whole file at
-    // a watchable frame rate would blow the payload/frame caps. Sample the
-    // opening window instead: 4 seconds at 80 ms delays (12.5 fps) reads as
-    // a smooth loop in the square player.
-    private static final long SAMPLE_WINDOW_MS = 4_000;
-    private static final int FRAME_DELAY_CS = 8;
+    // Community clips can run a minute or more. Sample the whole clip at
+    // roughly 5 fps downscaled to 360px: at 12 fps the full clip would need
+    // ~700 frames and blow the payload cap, while 5 fps plays the complete
+    // video story with steppy but continuous motion.
+    private static final int OUTPUT_SIZE = 360;
+    private static final long FRAME_INTERVAL_MS = 200;
+    private static final int MAX_FRAMES = 240;
+    private static final long FALLBACK_WINDOW_MS = 4_000;
 
     private static List<CommunityCanvasIndex.Entry> cachedEntries = List.of();
     private static long manifestFetchedAtMs;
@@ -116,13 +118,13 @@ final class LiveArtworkFetcher {
             retriever.setDataSource(videoFile.getAbsolutePath());
             long durationMs = parseDurationMs(
                     retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION));
-            long windowMs = durationMs > 0
-                    ? Math.min(durationMs, SAMPLE_WINDOW_MS)
-                    : SAMPLE_WINDOW_MS;
-            int frameCount = Math.max(2,
-                    (int) Math.round(windowMs / (FRAME_DELAY_CS * 10.0)));
+            long windowMs = durationMs > 0 ? durationMs : FALLBACK_WINDOW_MS;
+            int frameCount = (int) Math.max(2, Math.min(MAX_FRAMES,
+                    Math.round(windowMs / (double) FRAME_INTERVAL_MS)));
+            int delayCs = (int) Math.max(2,
+                    Math.round(windowMs / (double) frameCount / 10.0));
             List<byte[]> frames = new ArrayList<>(frameCount);
-            int size = ArtworkBaker.OUTPUT_SIZE;
+            int size = OUTPUT_SIZE;
             int[] pixels = new int[size * size];
             int[] palette = null;
             for (int i = 0; i < frameCount; i++) {
@@ -142,9 +144,9 @@ final class LiveArtworkFetcher {
             }
             if (frames.size() < 2 || palette == null) return null;
             Log.i(TAG, "live-artwork: sampled " + frames.size() + " frames"
-                    + " delayCs=" + FRAME_DELAY_CS + " windowMs=" + windowMs
+                    + " delayCs=" + delayCs + " windowMs=" + windowMs
                     + " durationMs=" + durationMs);
-            byte[] gif = GifEncoder.encode(size, size, palette, frames, FRAME_DELAY_CS);
+            byte[] gif = GifEncoder.encode(size, size, palette, frames, delayCs);
             GifHeader.requireWithinLimits(GifHeader.parse(gif),
                     GifHeader.MAX_DIMENSION, GifHeader.MAX_FRAMES);
             return gif;
