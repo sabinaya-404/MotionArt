@@ -97,7 +97,8 @@ public class PlaybackListenerService extends NotificationListenerService {
             SharedPreferences prefs = getSharedPreferences("bridge_proof", MODE_PRIVATE);
             GenerationCounter counter = new GenerationCounter(
                     new PrefsGenerationStore(prefs, "generation"));
-            publisher = new TrackPublisher(ArtworkCache.getInstance(this), counter);
+            publisher = new TrackPublisher(ArtworkCache.getInstance(this), counter,
+                    getApplicationContext());
             sessionManager = getSystemService(MediaSessionManager.class);
             listenerComponent = new ComponentName(this, PlaybackListenerService.class);
             if (sessionManager != null) {

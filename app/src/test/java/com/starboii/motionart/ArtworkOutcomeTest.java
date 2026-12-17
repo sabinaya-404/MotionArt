@@ -20,6 +20,17 @@ public class ArtworkOutcomeTest {
     }
 
     @Test
+    public void liveAnimationShowsForMatchingTrack() {
+        TrackIdentity identity = track("Dracula", "Tame Impala");
+        ArtworkOutcome outcome = ArtworkOutcome.of(identity.trackKey,
+                ArtworkOutcome.Kind.LIVE_ANIMATION);
+        assertEquals(ArtworkOutcome.Kind.LIVE_ANIMATION,
+                ArtworkOutcome.reasonFor(outcome, identity));
+        assertEquals("Live artwork showing",
+                ArtworkOutcome.Kind.LIVE_ANIMATION.displayText);
+    }
+
+    @Test
     public void otherTracksOutcomeDoesNotLeakAcross() {
         TrackIdentity identity = track("Timeless", "The Weeknd");
         TrackIdentity other = track("Cry", "Cigarettes After Sex");

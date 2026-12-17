@@ -8,6 +8,7 @@ package com.starboii.motionart;
 final class ArtworkOutcome {
 
     enum Kind {
+        LIVE_ANIMATION("Live artwork showing"),
         BAKED_ANIMATION("Baked animation showing"),
         COVER_SHOWING("Cover showing"),
         NO_COVER_FOUND("No matching cover found; showing stock artwork"),

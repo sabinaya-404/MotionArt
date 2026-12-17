@@ -1,5 +1,6 @@
 package com.starboii.motionart;
 
+import android.content.Context;
 import android.util.Log;
 
 import java.util.concurrent.ExecutorService;
@@ -18,8 +19,10 @@ final class TrackPublisher {
 
     private final ArtworkCache cache;
     private final GenerationCounter counter;
+    private final Context appContext;
     private String lastPublishedKey;
     private String providerAttemptedKey;
+    private String liveAttemptedKey;
     // Tracks whose bake is currently running, so one track never bakes
     // twice concurrently. Cleared when the bake finishes, success or
     // failure: the cached variant itself is the guard against re-baking,
@@ -32,20 +35,37 @@ final class TrackPublisher {
         return t;
     });
 
-    TrackPublisher(ArtworkCache cache, GenerationCounter counter) {
+    TrackPublisher(ArtworkCache cache, GenerationCounter counter, Context appContext) {
         this.cache = cache;
         this.counter = counter;
+        this.appContext = appContext;
     }
 
     /** Session ended: the next session may publish the same track again. */
     synchronized void resetSession() {
         lastPublishedKey = null;
         providerAttemptedKey = null;
+        liveAttemptedKey = null;
     }
 
     synchronized void publishIfChanged(TrackIdentity identity) throws Exception {
         if (identity == null || identity.trackKey.equals(lastPublishedKey)) return;
 
+        PayloadEnvelope live = cache.getVariant(identity.trackKey, LIVE);
+        if (live != null && PayloadEnvelope.FORMAT_GIF.equals(live.format)) {
+            try {
+                GifHeader.validateForTransport(live.format, live.data);
+                publish(live, "live");
+                PlaybackListenerService.recordOutcome(identity.trackKey,
+                        ArtworkOutcome.Kind.LIVE_ANIMATION);
+                lastPublishedKey = identity.trackKey;
+                return;
+            } catch (Exception e) {
+                // Corrupt live variant: fall through to baked/static below.
+                Log.w(TAG, "live variant unusable, falling back key="
+                        + identity.trackKey, e);
+            }
+        }
         PayloadEnvelope baked = cache.getVariant(identity.trackKey, BAKED);
         if (baked != null && PayloadEnvelope.FORMAT_GIF.equals(baked.format)) {
             try {
@@ -54,6 +74,7 @@ final class TrackPublisher {
                 PlaybackListenerService.recordOutcome(identity.trackKey,
                         ArtworkOutcome.Kind.BAKED_ANIMATION);
                 lastPublishedKey = identity.trackKey;
+                scheduleLiveFetch(identity);
                 return;
             } catch (Exception e) {
                 // Corrupt or oversized variant: fall through to the static
@@ -71,6 +92,7 @@ final class TrackPublisher {
             lastPublishedKey = identity.trackKey;
             // No baked variant yet: render one from the cached cover.
             bakeInBackground(identity, cached.data);
+            scheduleLiveFetch(identity);
             return;
         }
 
@@ -79,9 +101,11 @@ final class TrackPublisher {
         lastPublishedKey = identity.trackKey;
         Log.i(TAG, "track key=" + identity.trackKey + " no cached cover, fetching provider");
         scheduleProviderFetch(identity);
+        scheduleLiveFetch(identity);
     }
 
     private static final String BAKED = ArtworkCache.BAKED_VARIANT;
+    private static final String LIVE = ArtworkCache.LIVE_VARIANT;
 
     private void publish(PayloadEnvelope payload, String via) {
         long generation = counter.next();
@@ -145,6 +169,60 @@ final class TrackPublisher {
                 }
             }
         });
+    }
+
+    /**
+     * Fetches and transcodes the track's genuine live clip in the background.
+     * One attempt per track at a time; failure clears the attempt marker so
+     * a later play retries, mirroring the provider path.
+     */
+    private void scheduleLiveFetch(TrackIdentity identity) {
+        if (identity.trackKey.equals(liveAttemptedKey)) return;
+        liveAttemptedKey = identity.trackKey;
+        providerExecutor.execute(() -> {
+            byte[] gif = LiveArtworkFetcher.fetchLiveGif(appContext, identity);
+            if (gif == null) {
+                clearLiveAttempt(identity);
+                return;
+            }
+            try {
+                GifHeader.validateForTransport(PayloadEnvelope.FORMAT_GIF, gif);
+                long generation = counter.next();
+                PayloadEnvelope env = PayloadEnvelope.create(
+                        generation, identity.trackKey, PayloadEnvelope.FORMAT_GIF, gif);
+                cache.putVariant(env, LIVE);
+                TrackIdentity nowCurrent = PlaybackListenerService.currentIdentity();
+                if (nowCurrent == null || !nowCurrent.trackKey.equals(identity.trackKey)) {
+                    // Track changed while fetching: keep the variant cached
+                    // for its next play, but do not publish it now. Do not
+                    // record an outcome either, so the current track's
+                    // reason is not clobbered by a stale completion.
+                    Log.i(TAG, "live result not published, track changed: "
+                            + identity.trackKey);
+                    clearLiveAttempt(identity);
+                    return;
+                }
+                boolean stored = LatestArtwork.put(env);
+                PlaybackListenerService.recordOutcome(identity.trackKey,
+                        ArtworkOutcome.Kind.LIVE_ANIMATION);
+                GifHeader.Info info = GifHeader.parse(gif);
+                Log.i(TAG, "live artwork published key=" + identity.trackKey
+                        + " gen=" + generation + " bytes=" + gif.length
+                        + " " + info.width() + "x" + info.height() + " frames=" + info.frames()
+                        + " stored=" + stored);
+            } catch (Throwable t) {
+                Log.w(TAG, "live fetch failed key=" + identity.trackKey, t);
+                clearLiveAttempt(identity);
+            }
+        });
+    }
+
+    private void clearLiveAttempt(TrackIdentity identity) {
+        synchronized (TrackPublisher.this) {
+            if (identity.trackKey.equals(liveAttemptedKey)) {
+                liveAttemptedKey = null;
+            }
+        }
     }
 
     private void scheduleProviderFetch(TrackIdentity identity) {

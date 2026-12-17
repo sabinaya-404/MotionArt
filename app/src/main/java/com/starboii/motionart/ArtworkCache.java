@@ -26,6 +26,9 @@ final class ArtworkCache {
     /** Variant name of the baked animation; versioned to force re-bakes. */
     static final String BAKED_VARIANT = "baked-v2";
 
+    /** Variant name of the genuine live-artwork clip (transcoded GIF). */
+    static final String LIVE_VARIANT = "live-v1";
+
     static final long MAX_TOTAL_BYTES = 64L * 1024 * 1024;
     static final long TTL_MS = 30L * 24 * 60 * 60 * 1000;
 
@@ -151,13 +154,15 @@ final class ArtworkCache {
     }
 
     /**
-     * Best cached entry for one specific track: its baked animation when
-     * present, otherwise its static cover. Used to warm the bridge slot
+     * Best cached entry for one specific track: its live artwork when
+     * present, else its baked animation, else its static cover. Used to warm the bridge slot
      * after a companion restart, where the track must come from the live
      * session, never from whichever entry was accessed most recently.
      */
     synchronized PayloadEnvelope getBestForTrack(String trackKey) {
         if (trackKey == null) return null;
+        PayloadEnvelope live = getVariant(trackKey, LIVE_VARIANT);
+        if (live != null && PayloadEnvelope.FORMAT_GIF.equals(live.format)) return live;
         PayloadEnvelope baked = getVariant(trackKey, BAKED_VARIANT);
         if (baked != null && PayloadEnvelope.FORMAT_GIF.equals(baked.format)) return baked;
         return get(trackKey);
