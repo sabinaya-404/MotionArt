@@ -26,13 +26,21 @@ final class Fmp4Parser {
     }
 
     static Track parseTrack(byte[] data) {
+        ByteBuffer buf = ByteBuffer.wrap(data).order(ByteOrder.BIG_ENDIAN);
+        int moov = payload(buf, 0, data.length, "moov");
+        if (moov < 0) return null;
+        int moovEnd = boxEnd(buf, moov - 8);
+        // Fragments can be muxed with audio, so pick the trak whose sample
+        // entry is AVC video, not simply the first one.
+        for (int trak : children(buf, moov, moovEnd, "trak")) {
+            Track track = parseTrak(buf, data, trak);
+            if (track != null) return track;
+        }
+        return null;
+    }
+
+    private static Track parseTrak(ByteBuffer buf, byte[] data, int trak) {
         try {
-            ByteBuffer buf = ByteBuffer.wrap(data).order(ByteOrder.BIG_ENDIAN);
-            int moov = payload(buf, 0, data.length, "moov");
-            if (moov < 0) return null;
-            int moovEnd = boxEnd(buf, moov - 8);
-            int trak = payload(buf, moov, moovEnd, "trak");
-            if (trak < 0) return null;
             int trakEnd = boxEnd(buf, trak - 8);
 
             int tkhd = payload(buf, trak, trakEnd, "tkhd");
@@ -111,8 +119,13 @@ final class Fmp4Parser {
     private static void appendFragment(ByteBuffer buf, int moofStart, int moofSize,
                                        int trackId, long timescale, List<Sample> out) {
         int moofEnd = moofStart + moofSize;
-        int traf = payload(buf, moofStart + 8, moofEnd, "traf");
-        if (traf < 0) return;
+        for (int traf : children(buf, moofStart + 8, moofEnd, "traf")) {
+            appendTraf(buf, traf, moofStart, trackId, timescale, out);
+        }
+    }
+
+    private static void appendTraf(ByteBuffer buf, int traf, int moofStart,
+                                   int trackId, long timescale, List<Sample> out) {
         int trafEnd = boxEnd(buf, traf - 8);
 
         int tfhd = payload(buf, traf, trafEnd, "tfhd");
@@ -149,21 +162,29 @@ final class Fmp4Parser {
                     ? buf.getLong(tfdt + 4) : Integer.toUnsignedLong(buf.getInt(tfdt + 4));
         }
 
-        int trun = payload(buf, traf, trafEnd, "trun");
-        if (trun < 0) return;
+        long runningOffset = baseDataOffset;
+        for (int trun : children(buf, traf, trafEnd, "trun")) {
+            runningOffset = appendTrun(buf, trun, runningOffset, defaultDuration,
+                    defaultSize, defaultFlags, dts, timescale, out);
+        }
+    }
+
+    /** Appends one trun's samples; returns the next data offset. */
+    private static long appendTrun(ByteBuffer buf, int trun, long runningOffset,
+                                   long defaultDuration, long defaultSize, long defaultFlags,
+                                   long dts, long timescale, List<Sample> out) {
         int trFlags = buf.getInt(trun) & 0xFFFFFF;
         int count = buf.getInt(trun + 4);
         int r = trun + 8;
-        long dataOffset = 0;
+        long offset = runningOffset;
         if ((trFlags & 0x01) != 0) {
-            dataOffset = buf.getInt(r);
+            offset += buf.getInt(r);
             r += 4;
         }
         if ((trFlags & 0x04) != 0) {
             defaultFlags = Integer.toUnsignedLong(buf.getInt(r));
             r += 4;
         }
-        long offset = baseDataOffset + dataOffset;
         for (int i = 0; i < count; i++) {
             long duration = defaultDuration;
             long size = defaultSize;
@@ -191,6 +212,7 @@ final class Fmp4Parser {
             offset += size;
             dts += duration;
         }
+        return offset;
     }
 
     private static String tag(ByteBuffer buf, int at) {
@@ -199,6 +221,19 @@ final class Fmp4Parser {
         char[] c = new char[4];
         for (int i = 0; i < 4; i++) c[i] = (char) (buf.get(at + i) & 0xFF);
         return new String(c);
+    }
+
+    /** Payload starts of every child box named tag, in order. */
+    private static List<Integer> children(ByteBuffer buf, int start, int end, String tag) {
+        List<Integer> out = new ArrayList<>();
+        int pos = start;
+        while (pos + 8 <= end) {
+            long size = Integer.toUnsignedLong(buf.getInt(pos));
+            if (size < 8 || pos + size > end) break;
+            if (tag.equals(tag(buf, pos + 4))) out.add(pos + 8);
+            pos += (int) size;
+        }
+        return out;
     }
 
     /** Payload start (after size+tag) of the first child box named tag. */

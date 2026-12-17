@@ -109,6 +109,35 @@ public class Fmp4ParserTest {
     }
 
     @Test
+    public void readsEveryTrafAndTrunOfTheVideoTrack() {
+        // Real HLS fragments mux audio and split video into several truns;
+        // missing any of them fed the decoder a gap-filled stream.
+        byte[] audioTraf = box("traf", concat(
+                box("tfhd", concat(ints(0x020000), ints(2))),
+                box("trun", concat(ints(0x000201), ints(1), ints(10),
+                        ints(5), ints(5)))));
+        byte[] videoTraf1 = box("traf", concat(
+                box("tfhd", concat(ints(0x020000), ints(1))),
+                box("tfdt", concat(ints(0), ints(100))),
+                box("trun", concat(ints(0x000201), ints(2), ints(100),
+                        ints(10), ints(10)))));
+        byte[] videoTraf2 = box("traf", concat(
+                box("tfhd", concat(ints(0x020000), ints(1))),
+                box("tfdt", concat(ints(0), ints(102))),
+                box("trun", concat(ints(0x000201), ints(2), ints(200),
+                        ints(10), ints(10)))));
+        byte[] moof = box("moof", concat(
+                box("mfhd", ints(1)), audioTraf, videoTraf1, videoTraf2));
+        byte[] file = concat(box("ftyp", "iso5".getBytes()), moov(), moof);
+
+        List<Fmp4Parser.Sample> samples = Fmp4Parser.parseSamples(file, 1, TIMESCALE);
+        assertEquals(4, samples.size());
+        assertEquals(100_000, samples.get(0).ptsUs());
+        assertEquals(102_000, samples.get(3).ptsUs());
+        assertEquals(10, samples.get(3).size());
+    }
+
+    @Test
     public void rejectsGarbage() {
         assertNull(Fmp4Parser.parseTrack(new byte[]{1, 2, 3}));
         assertNull(Fmp4Parser.parseSamples(new byte[]{1, 2, 3}, 1, TIMESCALE));
