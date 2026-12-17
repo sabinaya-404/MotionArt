@@ -21,9 +21,14 @@ This product includes third-party software:
   Its runtime transitive dependency ReLinker
   (com.getkeepsafe.relinker:relinker) is Apache License, Version 2.0.
 
+The community live-artwork index matching logic in
+CommunityCanvasIndex is adapted from BitChord by Kushagra Singh
+(https://github.com/kushagrasinghx/BitChord), GPL-3.0, reimplemented
+in Java for MotionArt.
+
 No source code from the following projects is included in this project.
-They were studied for behaviour and ideas only: BitChord (GPL-3.0),
-HyperMusicCover Enhanced (AGPL-3.0), and HyperCanvas (AGPL-3.0).
+They were studied for behaviour and ideas only: HyperMusicCover
+Enhanced (AGPL-3.0) and HyperCanvas (AGPL-3.0).
 
 No artwork assets are bundled. Cover art is fetched at runtime from
 the sources recorded in docs/03-architecture/provider-terms.md and
