@@ -1,8 +1,8 @@
 # MotionArt software requirements specification
 
-Status: Draft for owner review
+Status: Draft for my review
 Date: 2026-12-14
-Basis: `docs/01-project-planning/project-charter.md`, plus owner directions recorded in §2.2
+Basis: `docs/01-project-planning/project-charter.md`, plus my directions recorded in §2.2
 
 ## 1. Document information
 
@@ -12,7 +12,7 @@ This specification defines what MotionArt must do in v1, in testable terms. It i
 
 ### 1.2 Relationship to the Project Charter
 
-The charter bounds the project (scope, target, risks, success criteria). This SRS refines the charter objectives into numbered requirements. Where the two disagree, the charter wins and the disagreement is reported, not silently resolved here. One sequencing note: charter §15 expected numeric thresholds to be set here; owner direction defers exact cache and performance limits until architecture constraints are understood. Thresholds are therefore marked TBD in §5, by owner decision, not by omission.
+The charter bounds the project (scope, target, risks, success criteria). This SRS refines the charter objectives into numbered requirements. Where the two disagree, the charter wins and the disagreement is reported, not silently resolved here. One sequencing note: charter §15 expected numeric thresholds to be set here; my direction defers exact cache and performance limits until architecture constraints are understood. Thresholds are therefore marked TBD in §5, by my decision, not by omission.
 
 ### 1.3 Scope of this specification
 
@@ -20,7 +20,7 @@ In scope: functional behaviour, non-functional qualities, external interfaces at
 
 Out of scope: detailed design, IPC protocol selection, cache format and limits, provider selection, immersive presentation, MP4/HLS rendering, and support for HyperOS versions other than the target. Items the charter lists as future possibilities appear here only as DEFERRED requirements, so they cannot silently enter v1.
 
-### 1.4 Owner-approved directions applied
+### 1.4 Directions I approved and applied
 
 1. Pipeline-first development: synthetic artwork validates the integration before any third-party provider work.
 2. Cache size and expiration values: deferred until cache architecture is understood (TBD, §5). Implemented values are recorded with FR-034 and FR-035.
@@ -34,7 +34,7 @@ Out of scope: detailed design, IPC protocol selection, cache format and limits, 
 
 ## 2. Product overview
 
-MotionArt shows matching animated music artwork inside the native HyperOS lock-screen media player. It has two logical parts: a companion application (detection, discovery, cache, settings, diagnostics) and an LSPosed module operating inside SystemUI (artwork replacement only). Single-APK distribution is approved (owner decision, 2026-12-17): one APK carries both parts, and all device verification uses this packaging. The intended user is initially the owner, acting as both developer and user. Operating constraints (target device, LSPosed, notification-listener grant, provider terms) are in §4 and §8. Evidence labels follow the charter Annex A; unverified technical dependencies are marked as such and never written as proven capability.
+MotionArt shows matching animated music artwork inside the native HyperOS lock-screen media player. It has two logical parts: a companion application (detection, discovery, cache, settings, diagnostics) and an LSPosed module operating inside SystemUI (artwork replacement only). Single-APK distribution is approved (my decision, 2026-12-17): one APK carries both parts, and all device verification uses this packaging. The intended user is initially me, acting as both developer and user. Operating constraints (target device, LSPosed, notification-listener grant, provider terms) are in §4 and §8. Evidence labels follow the charter Annex A; unverified technical dependencies are marked as such and never written as proven capability.
 
 ## 3. Definitions
 
@@ -88,7 +88,7 @@ Priorities: MUST = v1 fails without it; SHOULD = important, not a blocker; COULD
 |---|---|---|---|
 | FR-021 | MotionArt shall animate artwork while playback is active and the artwork is visible. | MUST | On-device test |
 | FR-022 | MotionArt shall suspend animation when the screen is off and resume correctly on wake if the same track is still playing. | MUST | On-device test |
-| FR-023 | MotionArt shall freeze the current artwork frame while paused (implemented default, verified on device in Milestone 8). Owner decision (2026-12-17): pause behaviour is fixed freeze-frame for v1; no user setting (Q3 closed). Animation shall not continue consuming decode work while paused beyond holding a still frame. | MUST | On-device test (pause/resume) |
+| FR-023 | MotionArt shall freeze the current artwork frame while paused (implemented default, verified on device in Milestone 8). My decision (2026-12-17): pause behaviour is fixed freeze-frame for v1; no user setting (Q3 closed). Animation shall not continue consuming decode work while paused beyond holding a still frame. | MUST | On-device test (pause/resume) |
 | FR-024 | MotionArt shall handle track changes consistently with FR-016: while the native player still represents the previous track, its existing presentation may remain; once the native player updates to a new track, that track's native stock artwork shall be shown until the new track's own validated animation is ready, then switch once to that animation. The previous track's animation shall never be displayed as the new track's artwork, late or stale artwork for a previous track shall never be displayed, and no transition shall show blank artwork. | MUST | On-device test (rapid skip, slow synthetic fetch) |
 | FR-025 | MotionArt shall release animation resources when playback ends, the session terminates, or the media player is destroyed. | MUST | On-device test; memory inspection |
 | FR-026 | MotionArt shall recover safely from SystemUI recreation: after restart, it re-establishes state from current playback rather than assuming prior state, and never crashes or loops on startup. | MUST | On-device test (kill/restart SystemUI repeatedly) |
@@ -100,7 +100,7 @@ Priorities: MUST = v1 fails without it; SHOULD = important, not a blocker; COULD
 
 | ID | Requirement | Priority | Verification |
 |---|---|---|---|
-| FR-027 | MotionArt shall provide a companion application for configuration, including at minimum enable/disable MotionArt. Exposing the paused-animation behaviour as a user setting is conditional on the owner's eventual Q3 decision (FR-023); if Q3 keeps a single fixed behaviour, no such setting is required. | MUST | Manual usability test |
+| FR-027 | MotionArt shall provide a companion application for configuration, including at minimum enable/disable MotionArt. Exposing the paused-animation behaviour as a user setting is conditional on my Q3 decision (FR-023, resolved: fixed behaviour); if Q3 keeps a single fixed behaviour, no such setting is required. | MUST | Manual usability test |
 | FR-028 | The companion shall explain why notification access is required, guide the user to the system grant screen, and reflect the current grant state accurately. | MUST | Manual usability test |
 | FR-029 | The companion shall display diagnostics: detection state (access, active session, current track), and for the current track why animated artwork is or is not displayed (no candidate, rejected match, undecodable, disabled, and similar reason codes). | MUST | Manual usability test; on-device test |
 | FR-030 | The companion shall provide a settings-based disable that stops animated presentation while the module is running (FR-017a). Disabling through LSPosed remains available to the user but is governed by the framework lifecycle described in FR-017b; the companion shall describe it accurately without promising immediate effect. | MUST | On-device test; manual usability test (wording accuracy) |
@@ -199,9 +199,9 @@ Hardware constraints: the target device class has modest RAM headroom for a crit
 
 ## 9. Use cases
 
-Actors: **User** (owner), **System** (MotionArt companion + module). Flows are textual and normative at requirement level.
+Actors: **User** (me, initially), **System** (MotionArt companion + module). Flows are textual and normative at requirement level.
 
-1. **User enables MotionArt.** User installs the companion application and enables the LSPosed module for SystemUI through the supported framework process per setup guidance, then completes companion setup. (Packaging: single APK, owner decision 2026-12-17, §2.) System shows module state and detection state. (FR-020, FR-027, FR-028)
+1. **User enables MotionArt.** User installs the companion application and enables the LSPosed module for SystemUI through the supported framework process per setup guidance, then completes companion setup. (Packaging: single APK, my decision 2026-12-17, §2.) System shows module state and detection state. (FR-020, FR-027, FR-028)
 2. **User grants notification access.** Companion explains why access is needed, opens the system grant screen, and updates its displayed state from the actual grant when the user returns. If denied, detection remains off and diagnostics say so. (FR-005, FR-028)
 3. **A track starts playing.** Player publishes a session; MotionArt detects it, reads title/artist (and album if present), and forms the track key. Incomplete metadata leads to the unmatchable path (use case 5). (FR-001–FR-004)
 4. **Matching animated artwork is available.** MotionArt resolves a candidate (cache first, then synthetic/provider source), verifies it against the track, validates format/bounds, transfers it to SystemUI, and the artwork animates in the native player with controls intact. (FR-007–FR-012, FR-014, FR-021)
@@ -235,10 +235,10 @@ Cross-cutting: NFR-003–NFR-005 (performance/memory/battery) verify against FR-
 None of these blocks writing the SRS. Blocking status is noted where a milestone cannot start without an answer.
 
 - Q1. **IPC mechanism** between companion and SystemUI (Binder payloads, SharedMemory, provider stream, or other), including SELinux behaviour on target. Blocks end-to-end milestones after the synthetic in-process proof; the spike is the intended resolution. (Dependency D2.)
-- Q2. **Cache limits:** maximum total size, per-entry cap, entry expiry period, and any count cap. Deferred by owner direction until cache architecture is understood.
-- Q3. **Paused-animation configurability.** Resolved by owner decision (2026-12-17): fixed freeze-frame for v1, no user setting. Default behaviour is implemented (freeze frame, Milestone 8, verified on device).
+- Q2. **Cache limits:** maximum total size, per-entry cap, entry expiry period, and any count cap. Deferred by my direction until cache architecture is understood.
+- Q3. **Paused-animation configurability.** Resolved by my decision (2026-12-17): fixed freeze-frame for v1, no user setting. Default behaviour is implemented (freeze frame, Milestone 8, verified on device).
 - Q4. **Legitimate animated-artwork availability and terms.** Static covers are resolved and recorded (`docs/03-architecture/provider-terms.md`). Still open: whether any animated-artwork source permits download + local encrypted caching + display. Blocks only animated provider work.
-- Q5. **Numeric quality thresholds:** added lock-screen latency budget, SystemUI memory budget, CPU/battery budget, artwork-ready latency. Owner decision (2026-12-17): measure baselines first (device soak and measurements), then set the budgets from those measurements before tagging v1. Not invented in advance.
+- Q5. **Numeric quality thresholds:** added lock-screen latency budget, SystemUI memory budget, CPU/battery budget, artwork-ready latency. My decision (2026-12-17): measure baselines first (device soak and measurements), then set the budgets from those measurements before tagging v1. Not invented in advance.
 - Q6. **LSPosed activation/recovery expectations on target:** confirm availability (D1), and define the supported disable/re-enable path the user follows if SystemUI misbehaves (beyond FR-017/FR-030). Observed on target (2026-12-17): toggling the module in LSPosed manager has no immediate effect on a running SystemUI; the toggle takes effect on the next SystemUI restart or reboot (off + restart → module not loaded, stock only; on + restart → loaded, hooks installed, animation resumes). Documented in the README setup section.
 - Q7. **Track-key definition** (which metadata fields, normalization rules) needed by FR-002/FR-008 implementation. Architecture-phase detail; the requirement is only that identity be stable and verifiable.
 - Q8. **Morphe-fork metadata quirks** in practice (title suffixes, missing albums). To be recorded from on-device observation during detection testing; FR-003 already defines safe behaviour meanwhile.

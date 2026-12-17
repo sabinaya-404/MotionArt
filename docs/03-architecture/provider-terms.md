@@ -9,7 +9,7 @@ This record states, per source, what MotionArt may fetch, cache, and display. Lo
 
 - **What:** MusicBrainz recording search for matching, Cover Art Archive `/front-500` JPEG for the cover image. Static artwork only.
 - **Access:** no API key. MusicBrainz requires a meaningful User-Agent identifying the app and contact URL or email, and allows at most one search request per second. Cover Art Archive currently documents no rate limit on its endpoints (verified 2026-12-15). MotionArt throttles searches to that rate regardless.
-- **Licensing:** MusicBrainz metadata is under CC0/CC-BY-SA style data licences (non-commercial API use is free). Cover images carry per-release rights: the Archive asks users to respect artists' and labels' rights and use images at their own risk, with per-image licence metadata available. MotionArt's use is local, private display on the owner's device, from an encrypted app-private cache, with no redistribution, export, upload, or public presentation.
+- **Licensing:** MusicBrainz metadata is under CC0/CC-BY-SA style data licences (non-commercial API use is free). Cover images carry per-release rights: the Archive asks users to respect artists' and labels' rights and use images at their own risk, with per-image licence metadata available. MotionArt's use is local, private display on my device, from an encrypted app-private cache, with no redistribution, export, upload, or public presentation.
 - **Constraints we impose:** strict title/artist/album verification before use, bounded encrypted cache with expiry, stock fallback on any miss. No batch downloading or catalogue building.
 - **Review trigger:** revisit if MusicBrainz/CAA terms, rate rules, or per-image licence fields change materially.
 

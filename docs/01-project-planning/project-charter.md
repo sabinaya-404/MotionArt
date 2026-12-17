@@ -1,20 +1,20 @@
 # MotionArt project charter
 
-Status: accepted baseline (owner directions applied 2026-12-14; see SRS §1.4)
+Status: accepted baseline (my directions applied 2026-12-14; see SRS §1.4)
 Date: 2026-12-14
 Owner: Sabinaya Khadka
 
 ## 1. Purpose and status of this document
 
-This charter authorizes and bounds the MotionArt project. It records what the project is, what it is not, where it must work first, and how the team will know whether it succeeded. It is a planning document, not a requirements specification and not a design. Detailed requirements, architecture, and implementation plans are separate documents, produced later and reviewed before build work starts.
+This charter authorizes and bounds the MotionArt project. It records what the project is, what it is not, where it must work first, and how I will know whether it succeeded. It is a planning document, not a requirements specification and not a design. Detailed requirements, architecture, and implementation plans are separate documents, produced later and reviewed before build work starts.
 
-Every statement that depends on evidence carries a confidence label (see Annex A). Statements marked PROPOSED are recommendations that need owner approval. Nothing in this charter should be read as an approved design decision unless it says `Accepted`.
+Every statement that depends on evidence carries a confidence label (see Annex A). Statements marked PROPOSED are recommendations that need my approval. Nothing in this charter should be read as an approved design decision unless it says `Accepted`.
 
 ## 2. Project overview
 
 MotionArt is an independent Android project with the tagline "Bring motion to your lock screen." It aims to display matching animated music artwork inside the native Xiaomi HyperOS lock-screen media player, while leaving native playback controls, metadata, and lock-screen behaviour intact.
 
-The finished system has two logical parts (single-APK distribution approved by owner decision, 2026-12-17: one APK carries both the companion app and the module; packaging decision closed):
+The finished system has two logical parts (single-APK distribution approved by my decision, 2026-12-17: one APK carries both the companion app and the module; packaging decision closed):
 
 - A companion application for settings, provider configuration, previews, and diagnostics.
 - An LSPosed module that integrates with HyperOS SystemUI (`com.android.systemui`) to replace only the album-artwork presentation.
@@ -31,7 +31,7 @@ Two gaps follow. First, there is no mechanism to bring animated artwork to the n
 
 ## 4. Motivation
 
-The owner wants Apple Music-style motion artwork on a HyperOS device, in the native player, without sacrificing stability. A SystemUI modification that crashes can soft-brick the lock screen, so the project values reversibility and failure containment as highly as the visual result. The project is also an engineering exercise in doing a SystemUI integration with evidence, small verified steps, and explicit uncertainty handling, rather than by trial and error on a daily driver.
+I want Apple Music-style motion artwork on my HyperOS device, in the native player, without sacrificing stability. A SystemUI modification that crashes can soft-brick the lock screen, so the project values reversibility and failure containment as highly as the visual result. The project is also an engineering exercise in doing a SystemUI integration with evidence, small verified steps, and explicit uncertainty handling, rather than by trial and error on a daily driver.
 
 ## 5. Vision
 
@@ -85,17 +85,11 @@ MotionArt will not introduce:
 - A downloadable extension-APK architecture for v1.
 - Scraping, credential harvesting, or bypassing a provider's access controls.
 - Copying source code from BitChord (GPL-3.0), HyperMusicCover Enhanced (AGPL-3.0), or HyperCanvas (AGPL-3.0). These are conceptual references only, investigated for behaviour and risks.
-- Modifications to PixelMM or any other existing project. PixelMM is the owner's separate Apache-2.0 project and a pattern reference only.
+- Modifications to PixelMM or any other existing project. PixelMM is my separate Apache-2.0 project and a pattern reference only.
 
 ## 9. Intended users and stakeholders
 
-| Role | Interest |
-|---|---|
-| Owner (Sabinaya Khadka) | Project direction, approvals, manual release and push of Git changes |
-| Developer (same person, initially) | Implementation, testing on the target device |
-| End user (initially: the owner) | Animated lock-screen artwork with zero loss of stock behaviour |
-
-There is one user and one developer at project start. Roles are separated in documents so decisions remain reviewable if contributors join later.
+One person fills every role at project start: I am the owner (project direction, approvals, manual release and push of Git changes), the developer (implementation, testing on the target device), and the initial end user (animated lock-screen artwork with zero loss of stock behaviour). I separate roles in documents so decisions stay reviewable if contributors join later.
 
 ## 10. Target environment
 
@@ -185,20 +179,20 @@ Explicit non-criteria for v1: immersive presentation, MP4/HLS playback, and supp
 
 Assumptions (each needs confirmation where noted):
 
-- A1. The owner tests on the physical target device. (Needs owner confirmation of testing cadence.)
+- A1. I test on the physical target device. (Needs my confirmation of testing cadence.)
 - A2. LSPosed (modern libxposed API) is available and permitted on the target ROM. Resolved: verified on the target device during Milestone 3 (module loads in SystemUI on the SDK 33 baseline).
-- A3. The user (owner) accepts granting notification-listener access to the companion app. (Owner decision.)
+- A3. I accept granting notification-listener access to the companion app. (My decision.)
 
-Unresolved questions requiring owner decision (full list in the final report of this job):
+Questions I had to decide:
 
-- Q1. v1 artwork source direction, given R3/R4: static-only enhancement first, user-configured provider endpoint, or pipeline-first with synthetic assets until a terms-clean provider is approved. (Resolved by owner direction: pipeline-first with synthetic assets.)
+- Q1. v1 artwork source direction, given R3/R4: static-only enhancement first, user-configured provider endpoint, or pipeline-first with synthetic assets until a terms-clean provider is approved. (Resolved by my direction: pipeline-first with synthetic assets.)
 - Q2. Cache limits: maximum total size, per-entry size cap, and expiry period.
 - Q3. Repository location and remote: this repository is currently empty with no remote; confirm it is the permanent home before the first commit (no commit is made by this job). (Resolved: this repository was confirmed as the project home and published on GitHub.)
-- Q4. Rendering direction for the first spike: native animated images (PROPOSED, §7.1) versus deferring all rendering until a video provider decision exists. (Resolved by owner direction: native animated-image experiment approved for the initial spike.)
+- Q4. Rendering direction for the first spike: native animated images (PROPOSED, §7.1) versus deferring all rendering until a video provider decision exists. (Resolved by my direction: native animated-image experiment approved for the initial spike.)
 
 ## Annex A. Documentation conventions
 
-These conventions are PROPOSED by this charter and take effect on owner approval. They are deliberately small.
+These conventions are PROPOSED by this charter and take effect on my approval. They are deliberately small.
 
 - **Format:** Markdown, GitHub-flavoured. One topic per file. Sentence-case headings. Short paragraphs, lists where three or more items would otherwise be a paragraph. Code fences tagged by language. No em dashes as punctuation; use a colon, comma, or period.
 - **Layout:** numbered phase folders under `docs/` (`01-project-planning/`, `02-requirements/`, …) holding phase documents, plus `docs/adr/` for decision records (Annex B). Files are created when a phase actually starts. No empty placeholder documents.
@@ -215,7 +209,7 @@ Each document exists because a later decision needs it. Nothing is created ahead
 | Document | Phase | Why it earns its place |
 |---|---|---|
 | `docs/01-project-planning/project-charter.md` (this file) | Planning | Bounds scope, targets, risks, and success before requirements exist |
-| `docs/01-project-planning/roadmap.md` | Planning | Ordered, small, testable milestones with dependencies; dropped by owner decision (2026-12-17) — milestone history lives in `docs/decision.md` |
+| `docs/01-project-planning/roadmap.md` | Planning | Ordered, small, testable milestones with dependencies; dropped by my decision (2026-12-17) — milestone history lives in `docs/decision.md` |
 | `docs/02-requirements/requirements.md` | Requirements | Numbered FR/NFR requirements with acceptance criteria per requirement; the contract tests are written against |
 | `docs/03-architecture/architecture.md` | Architecture | Companion/SystemUI split, IPC choice, cache design, lifecycle, with diagrams where they help |
 | `docs/03-architecture/provider-terms.md` | Architecture | Per-provider terms verdicts (download/cache/reuse); gates milestone "provider integration" |
