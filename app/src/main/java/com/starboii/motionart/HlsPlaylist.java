@@ -109,6 +109,24 @@ final class HlsPlaylist {
         return out;
     }
 
+    /** Sum of EXTINF durations in milliseconds (0 when none are listed). */
+    static long totalDurationMs(String media) {
+        if (media == null) return 0;
+        double seconds = 0;
+        for (String raw : media.split("\n")) {
+            String line = raw.trim();
+            if (!line.startsWith("#EXTINF:")) continue;
+            String value = line.substring("#EXTINF:".length());
+            int comma = value.indexOf(',');
+            if (comma >= 0) value = value.substring(0, comma);
+            try {
+                seconds += Double.parseDouble(value.trim());
+            } catch (NumberFormatException ignored) {
+            }
+        }
+        return Math.round(seconds * 1000);
+    }
+
     /** True when the media playlist encrypts segments (unsupported). */
     static boolean isEncrypted(String media) {
         return media != null && media.contains("#EXT-X-KEY:") && !media.contains("METHOD=NONE");

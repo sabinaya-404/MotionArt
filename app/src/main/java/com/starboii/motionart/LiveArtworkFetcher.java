@@ -173,7 +173,60 @@ final class LiveArtworkFetcher {
         }
         Log.i(TAG, "live-artwork: hls assembled bytes=" + total
                 + " segments=" + segments.size());
+        // The platform extractor treats a zero moov duration as an empty
+        // stream, so restore it from the playlist's EXTINF total.
+        patchZeroDuration(dest, HlsPlaylist.totalDurationMs(media));
         return total > 0;
+    }
+
+    /**
+     * Writes the real duration into mvhd/mdhd boxes that declare 0, so
+     * extractors don't dismiss the stream as empty. Leaves other bytes
+     * untouched.
+     */
+    private static void patchZeroDuration(File file, long durationMs) {
+        if (durationMs <= 0) return;
+        try (java.io.RandomAccessFile raf = new java.io.RandomAccessFile(file, "rw")) {
+            byte[] head = new byte[(int) Math.min(raf.length(), 262144)];
+            raf.readFully(head);
+            for (String box : new String[]{"mvhd", "mdhd"}) {
+                int at = indexOf(head, box);
+                if (at < 0) continue;
+                int version = head[at + 4] & 0xFF;
+                java.nio.ByteBuffer buf = java.nio.ByteBuffer.wrap(head).order(java.nio.ByteOrder.BIG_ENDIAN);
+                if (version == 0) {
+                    long timescale = buf.getInt(at + 16) & 0xFFFFFFFFL;
+                    long duration = buf.getInt(at + 20) & 0xFFFFFFFFL;
+                    if (timescale > 0 && duration == 0) {
+                        raf.seek(at + 20);
+                        raf.writeInt((int) (durationMs * timescale / 1000L));
+                        Log.i(TAG, "live-artwork: patched " + box + " duration timescale=" + timescale);
+                    }
+                } else if (version == 1) {
+                    long timescale = buf.getInt(at + 24) & 0xFFFFFFFFL;
+                    long duration = buf.getLong(at + 28);
+                    if (timescale > 0 && duration == 0) {
+                        raf.seek(at + 28);
+                        raf.writeLong(durationMs * timescale / 1000L);
+                        Log.i(TAG, "live-artwork: patched " + box + " duration timescale=" + timescale);
+                    }
+                }
+            }
+        } catch (Exception e) {
+            Log.w(TAG, "live-artwork: duration patch failed", e);
+        }
+    }
+
+    private static int indexOf(byte[] data, String ascii) {
+        byte[] needle = ascii.getBytes(StandardCharsets.US_ASCII);
+        outer:
+        for (int i = 0; i + needle.length <= data.length; i++) {
+            for (int j = 0; j < needle.length; j++) {
+                if (data[i + j] != needle[j]) continue outer;
+            }
+            return i;
+        }
+        return -1;
     }
 
     /** Appends one ranged read; returns bytes written (0 on failure). */
@@ -316,9 +369,12 @@ final class LiveArtworkFetcher {
             int[] palette = null;
             List<byte[]> frames = new ArrayList<>();
             long lastPtsUs = 0;
+            int samplesRead = 0;
             boolean inputDone = false;
             boolean outputDone = false;
             MediaCodec.BufferInfo info = new MediaCodec.BufferInfo();
+            Log.i(TAG, "live-artwork: codec path track=" + track + " mime=" + mime
+                    + " durationUs=" + durationUs);
             while (!outputDone) {
                 if (!inputDone) {
                     int inIndex = codec.dequeueInputBuffer(10_000);
@@ -332,6 +388,7 @@ final class LiveArtworkFetcher {
                         } else {
                             codec.queueInputBuffer(inIndex, 0, sampleSize,
                                     extractor.getSampleTime(), 0);
+                            samplesRead++;
                             extractor.advance();
                         }
                     }
@@ -362,6 +419,8 @@ final class LiveArtworkFetcher {
                     codec.releaseOutputBuffer(outIndex, false);
                 }
             }
+            Log.i(TAG, "live-artwork: codec path end samples=" + samplesRead
+                    + " frames=" + frames.size() + " lastPtsUs=" + lastPtsUs);
             if (frames.size() < 2 || palette == null) return null;
             long totalUs = durationUs > 0 ? durationUs : lastPtsUs;
             int delayCs = (int) Math.max(2,
