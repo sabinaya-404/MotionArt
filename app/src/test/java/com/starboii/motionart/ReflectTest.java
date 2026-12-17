@@ -30,6 +30,25 @@ public class ReflectTest {
                 Reflect.findMethod(String.class, "substring", int.class, int.class).getName());
     }
 
+    private static class HolderBase {
+        @SuppressWarnings("unused")
+        private String label;
+    }
+
+    private static class Holder extends HolderBase {
+        @SuppressWarnings("unused")
+        private Integer current;
+    }
+
+    @Test
+    public void findsFieldByTypeInHierarchy() throws Exception {
+        assertEquals("current",
+                Reflect.findFieldOfType(Holder.class, Integer.class).getName());
+        assertEquals("label",
+                Reflect.findFieldOfType(Holder.class, String.class).getName());
+        assertEquals(null, Reflect.findFieldOfType(Holder.class, Double.class));
+    }
+
     @Test
     public void missingMethodNamesTargetWithSignature() {
         try {

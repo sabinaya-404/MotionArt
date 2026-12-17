@@ -1,6 +1,7 @@
 package com.starboii.motionart;
 
 import java.lang.reflect.Executable;
+import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 
 import io.github.libxposed.api.XposedInterface;
@@ -39,6 +40,19 @@ final class Reflect {
             }
         }
         throw new LookupException(target, new NoSuchMethodException(name));
+    }
+
+    /** First field of the given type walking up the hierarchy, or null. */
+    static Field findFieldOfType(Class<?> owner, Class<?> type) {
+        for (Class<?> k = owner; k != null; k = k.getSuperclass()) {
+            for (Field f : k.getDeclaredFields()) {
+                if (f.getType() == type) {
+                    f.setAccessible(true);
+                    return f;
+                }
+            }
+        }
+        return null;
     }
 
     static void hook(XposedInterface xposed, Executable executable,

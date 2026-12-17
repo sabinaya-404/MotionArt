@@ -17,6 +17,7 @@ import android.os.SharedMemory;
 import android.view.View;
 import android.widget.ImageView;
 
+import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.lang.ref.WeakReference;
 import java.nio.ByteBuffer;
@@ -48,6 +49,7 @@ final class SystemUiHook {
     static final String BRIDGE_COMPONENT = "com.starboii.motionart/.BridgeService";
 
     private static volatile Method albumViewGetter;
+    private static volatile Field holderMediaDataField;
     private static volatile IMotionArtBridge bridge;
     private static volatile boolean bindRequested;
     private static volatile Drawable ipcDrawable;
@@ -121,6 +123,11 @@ final class SystemUiHook {
             Class<?> holderCls = Reflect.findClass(MEDIA_HOLDER, cl);
             Method setArtwork = Reflect.findMethod(panelCls, "setArtwork", dataCls, holderCls);
             albumViewGetter = Reflect.findMethod(holderCls, "getAlbumView");
+            holderMediaDataField = Reflect.findFieldOfType(holderCls, dataCls);
+            if (holderMediaDataField == null) {
+                Diag.log("holder MediaData field not found;"
+                        + " attach/keyguard paths use last bound MediaData");
+            }
 
             Reflect.hook(xposed, setArtwork, chain -> {
                 Object result = chain.proceed();
@@ -149,7 +156,7 @@ final class SystemUiHook {
                     Object result = chain.proceed();
                     if (!FailureGuard.isDisabled("artwork-attach")) {
                         try {
-                            Object md = lastMediaData != null ? lastMediaData.get() : null;
+                            Object md = currentMediaData(chain.getArg(0));
                             applyArtwork(chain.getArg(0), md);
                         } catch (Throwable t) {
                             Reflect.onRuntimeFailure("artwork-attach",
@@ -447,8 +454,9 @@ final class SystemUiHook {
         albumView.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
             @Override
             public void onViewAttachedToWindow(View v) {
+                if (FailureGuard.isDisabled("artwork-attach")) return;
                 try {
-                    Object md = lastMediaData != null ? lastMediaData.get() : null;
+                    Object md = currentMediaData(holder);
                     applyArtwork(holder, md);
                 } catch (Throwable t) {
                     Reflect.onRuntimeFailure("artwork-attach",
@@ -479,10 +487,11 @@ final class SystemUiHook {
                     hostContext.getSystemService(Context.KEYGUARD_SERVICE);
             if (km == null) return;
             km.addKeyguardLockedStateListener(hostContext.getMainExecutor(), locked -> {
+                if (FailureGuard.isDisabled("keyguard-state")) return;
                 Object holder = lastHolder != null ? lastHolder.get() : null;
                 if (holder == null) return;
                 try {
-                    Object md = lastMediaData != null ? lastMediaData.get() : null;
+                    Object md = currentMediaData(holder);
                     applyArtwork(holder, md);
                 } catch (Throwable t) {
                     Reflect.onRuntimeFailure("keyguard-state",
@@ -592,6 +601,23 @@ final class SystemUiHook {
         } finally {
             shm.close();
         }
+    }
+
+    /**
+     * The holder's current MediaData when the resolved field provides one,
+     * else the last bound MediaData. Attach/keyguard re-evaluations must
+     * not validate against a previous track's cached MediaData.
+     */
+    private static Object currentMediaData(Object holder) {
+        Field field = holderMediaDataField;
+        if (field != null && holder != null) {
+            try {
+                Object value = field.get(holder);
+                if (value != null) return value;
+            } catch (Throwable ignored) {
+            }
+        }
+        return lastMediaData != null ? lastMediaData.get() : null;
     }
 
     /** Track key of the panel's current MediaData, or null when unknown. */
