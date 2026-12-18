@@ -94,7 +94,7 @@ Priorities: MUST = v1 fails without it; SHOULD = important, not a blocker; COULD
 | FR-026 | MotionArt shall recover safely from SystemUI recreation: after restart, it re-establishes state from current playback rather than assuming prior state, and never crashes or loops on startup. | MUST | On-device test (kill/restart SystemUI repeatedly) |
 | FR-047 | On the lock screen surface, MotionArt shall animate artwork by default whenever FR-021 applies. No user toggle gates lockscreen animation in v1. | MUST | On-device test (locked device, track playing) |
 | FR-048 | On the notification shade surface, MotionArt shall keep stock static artwork by default. The companion shall offer a toggle (default off); when the user enables it, shade artwork animates like the lockscreen. Disabling shade animation, or moving from lockscreen to shade with it off, shall restore the stock drawable and stop our animation on the shared player view. | MUST | On-device test (shade with toggle off and on) |
-| FR-049 | For v1, motion on static artwork shall be procedural (renderer-generated zoom/pan of the still image), not artist animated artwork. Genuine animated sources are deferred until a legitimate provider is identified (see `docs/decision.md`, 2026-12-15). | MUST | On-device test (static cover shows procedural motion on lockscreen) |
+| FR-049 | For v1, motion on static artwork shall be procedural (renderer-generated zoom/pan of the still image). Genuine animated artwork from the community canvas index is also in v1 scope by owner decision (2026-12-18, see `docs/decision.md`): when the index has a clip for the track or its album, that live artwork is shown instead, with procedural motion as the fallback. Other animated sources remain deferred until a legitimate provider is recorded. | MUST | On-device test (procedural motion on static cover; live clip on indexed track) |
 
 ### 4.5 Companion application
 
@@ -134,7 +134,7 @@ Priorities: MUST = v1 fails without it; SHOULD = important, not a blocker; COULD
 | FR-043 | MP4/HLS video artwork rendering. The approved experiment is native animated images (GIF/WebP); video is a separate, later decision. | DEFERRED |
 | FR-044 | Support for HyperOS versions other than the target build. | DEFERRED |
 | FR-045 | Verified support claims for specific additional players (Spotify, BitChord, others). Detection is generic (FR-001); per-player verification is later work. | DEFERRED |
-| FR-046 | Static network provider (Cover Art Archive via MusicBrainz) implemented under FR-013's recorded terms. Genuine animated provider integrations remain DEFERRED until a legitimate source is recorded. | MUST (static); animated DEFERRED | On-device test (real cover applied) |
+| FR-046 | Static network provider (Cover Art Archive via MusicBrainz) implemented under FR-013's recorded terms. The animated source is the community canvas index (third-party manifest), adopted by owner decision (2026-12-18): GPL-3.0 code adaptation recorded in `NOTICE`, provider terms in `docs/03-architecture/provider-terms.md`. Other animated providers remain DEFERRED. | MUST (static and community live) | On-device test (real cover applied; live canvas on indexed track) |
 
 ## 5. Non-functional requirements
 
@@ -192,7 +192,7 @@ UNVERIFIED dependencies (must not be relied on until tested):
 - D1. LSPosed modern API availability/activation on the target ROM (charter A2). Gates all SystemUI requirements.
 - D2. Companion-to-SystemUI IPC across the app/SystemUI security domains (Q1). Gates end-to-end display (FR-014) with real companion data; synthetic in-process validation (FR-010) does not depend on it.
 - D3. Hook behaviour under real playback, recreation, and failure on target (FR-019, FR-026). Gates trust in FR-014.
-- D4. Any legitimate animated-artwork provider and its caching terms (Q4). Gates FR-046 only; synthetic path (FR-010) is independent by design.
+- D4. Any legitimate animated-artwork provider and its caching terms (Q4). Gates FR-046 only; synthetic path (FR-010) is independent by design. **Resolved 2026-12-18** by owner decision: community canvas index adopted (see `docs/decision.md`).
 - D5. Notification-listener survival under HyperOS battery management (risk R5). Affects FR-001 reliability in the field, not correctness of detection when alive.
 
 Hardware constraints: the target device class has modest RAM headroom for a critical system process; NFR-004 caps exist for this reason. Exact figures are TBD (Q5).
@@ -245,4 +245,4 @@ None of these blocks writing the SRS. Blocking status is noted where a milestone
 
 ## 12. Deferred features register
 
-For the avoidance of scope creep, the following are DEFERRED in v1 and require a charter/SRS amendment to enter scope: immersive presentation (FR-042), MP4/HLS rendering (FR-043), other HyperOS versions (FR-044), per-player verified support claims (FR-045), genuine animated providers (FR-046 animated part), artwork export/library features, accounts, backend/sync (charter §8).
+For the avoidance of scope creep, the following are DEFERRED in v1 and require a charter/SRS amendment to enter scope: immersive presentation (FR-042), MP4/HLS video artwork rendering (FR-043), other HyperOS versions (FR-044), per-player verified support claims (FR-045), animated providers other than the community canvas index (FR-046), artwork export/library features, accounts, backend/sync (charter §8).
