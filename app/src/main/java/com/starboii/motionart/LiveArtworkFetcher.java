@@ -367,14 +367,21 @@ final class LiveArtworkFetcher {
                     + " " + track.width() + "x" + track.height()
                     + " timescale=" + track.timescale());
 
-            // Hand-feeding the codec from a raw fMP4 stream is unreliable on
-            // device decoders (they drop nearly all frames), so remux the
-            // parsed samples into a plain MP4 and decode it the normal way.
+            // Preferred: feed the codec Annex B samples directly. The
+            // remux+retriever route below yields black frames on this
+            // build (the retriever returns non-null black bitmaps), and
+            // hand-feeding length-prefixed MP4 samples makes the OMX
+            // decoder drop nearly every frame.
+            byte[] gif = transcodeWithAnnexB(data, track, samples);
+            if (gif != null) return gif;
+
+            // Fallback: remux the parsed samples into a plain MP4 and
+            // decode it the normal way.
             muxed = new File(videoFile.getParentFile(),
                     "remux-" + System.nanoTime() + ".mp4");
             muxToMp4(data, track, samples, muxed);
             Log.i(TAG, "live-artwork: remuxed bytes=" + muxed.length());
-            byte[] gif = transcodeWithRetriever(muxed);
+            gif = transcodeWithRetriever(muxed);
             return gif != null ? gif : transcodeWithCodec(muxed);
         } catch (Throwable t) {
             Log.w(TAG, "live-artwork: fmp4 decode failed", t);
@@ -385,6 +392,120 @@ final class LiveArtworkFetcher {
                 muxed.delete();
             }
         }
+    }
+
+    /**
+     * Decodes samples by converting each from MP4 length-prefixed NALs to
+     * Annex B start codes and feeding MediaCodec directly. Device OMX
+     * H.264 decoders expect Annex B; length-prefixed input is dropped.
+     */
+    private static byte[] transcodeWithAnnexB(byte[] data, Fmp4Parser.Track track,
+                                              List<Fmp4Parser.Sample> samples) {
+        MediaCodec codec = null;
+        try {
+            long minPtsUs = Long.MAX_VALUE;
+            for (Fmp4Parser.Sample s : samples) {
+                minPtsUs = Math.min(minPtsUs, s.ptsUs());
+            }
+
+            MediaFormat format = MediaFormat.createVideoFormat(
+                    "video/avc", track.width(), track.height());
+            format.setByteBuffer("csd-0", ByteBuffer.wrap(track.csd0()));
+            if (track.csd1() != null) {
+                format.setByteBuffer("csd-1", ByteBuffer.wrap(track.csd1()));
+            }
+            codec = MediaCodec.createDecoderByType("video/avc");
+            codec.configure(format, null, null, 0);
+            codec.start();
+
+            int size = OUTPUT_SIZE;
+            int[] pixels = new int[size * size];
+            int[] palette = null;
+            List<byte[]> frames = new ArrayList<>();
+            long lastPtsUs = 0;
+            int next = 0;
+            int inputs = 0;
+            int outputs = 0;
+            boolean inputDone = false;
+            boolean outputDone = false;
+            MediaCodec.BufferInfo info = new MediaCodec.BufferInfo();
+            while (!outputDone) {
+                if (!inputDone) {
+                    int inIndex = codec.dequeueInputBuffer(10_000);
+                    if (inIndex >= 0) {
+                        if (next < samples.size()) {
+                            Fmp4Parser.Sample sample = samples.get(next++);
+                            ByteBuffer in = codec.getInputBuffer(inIndex);
+                            if (in == null) return null;
+                            in.clear();
+                            if (!writeAnnexB(in, data, sample)) return null;
+                            int count = in.position();
+                            codec.queueInputBuffer(inIndex, 0, count,
+                                    sample.ptsUs() - minPtsUs,
+                                    sample.sync()
+                                            ? MediaCodec.BUFFER_FLAG_KEY_FRAME : 0);
+                            inputs++;
+                        } else {
+                            codec.queueInputBuffer(inIndex, 0, 0, 0,
+                                    MediaCodec.BUFFER_FLAG_END_OF_STREAM);
+                            inputDone = true;
+                        }
+                    }
+                }
+                int outIndex = codec.dequeueOutputBuffer(info, 10_000);
+                if (outIndex >= 0) {
+                    if ((info.flags & MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0) {
+                        outputDone = true;
+                    }
+                    if (info.size > 0) {
+                        outputs++;
+                        Image image = codec.getOutputImage(outIndex);
+                        if (image != null) {
+                            yuvToArgb(image, pixels, size);
+                            palette = addFrame(pixels, frames, palette);
+                            lastPtsUs = info.presentationTimeUs;
+                        }
+                    }
+                    codec.releaseOutputBuffer(outIndex, false);
+                }
+            }
+            Log.i(TAG, "live-artwork: annexb end inputs=" + inputs
+                    + " outputs=" + outputs + " frames=" + frames.size()
+                    + " lastPtsUs=" + lastPtsUs);
+            if (frames.size() < 2 || palette == null) return null;
+            int delayCs = (int) Math.max(2,
+                    Math.round(lastPtsUs / (double) frames.size() / 10_000.0));
+            return encodeGif(size, palette, frames, delayCs);
+        } catch (Throwable t) {
+            Log.w(TAG, "live-artwork: annexb decode failed", t);
+            return null;
+        } finally {
+            if (codec != null) {
+                try {
+                    codec.stop();
+                } catch (Throwable ignored) {
+                }
+                codec.release();
+            }
+        }
+    }
+
+    /** Writes one sample as Annex B (start-code) NAL units; false if it doesn't fit. */
+    private static boolean writeAnnexB(ByteBuffer out, byte[] data,
+                                       Fmp4Parser.Sample sample) {
+        int pos = (int) sample.offset();
+        int remaining = sample.size();
+        while (remaining >= 4) {
+            int nalLen = ((data[pos] & 0xFF) << 24) | ((data[pos + 1] & 0xFF) << 16)
+                    | ((data[pos + 2] & 0xFF) << 8) | (data[pos + 3] & 0xFF);
+            if (nalLen <= 0 || nalLen > remaining - 4) return false;
+            if (out.remaining() < 4 + nalLen) return false;
+            out.put((byte) 0).put((byte) 0).put((byte) 0).put((byte) 1);
+            out.put(data, pos + 4, nalLen);
+            pos += 4 + nalLen;
+            remaining -= 4 + nalLen;
+        }
+        return remaining == 0;
     }
 
     /** Writes decoded samples as a standard MP4 the platform can demux. */

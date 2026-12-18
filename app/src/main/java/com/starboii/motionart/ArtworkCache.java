@@ -27,7 +27,7 @@ final class ArtworkCache {
     static final String BAKED_VARIANT = "baked-v2";
 
     /** Variant name of the genuine live-artwork clip (transcoded GIF). */
-    static final String LIVE_VARIANT = "live-v11";
+    static final String LIVE_VARIANT = "live-v12";
 
     static final long MAX_TOTAL_BYTES = 64L * 1024 * 1024;
     static final long TTL_MS = 30L * 24 * 60 * 60 * 1000;
