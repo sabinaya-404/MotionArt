@@ -32,6 +32,7 @@ public class BridgeService extends Service {
     static final String KEY_SHM = "shm";
     static final String KEY_PLAYING = "playing";
     static final String KEY_ENABLED = "motionart_enabled";
+    static final String KEY_CURRENT_TRACK_KEY = "current_track_key";
 
     private static final String PREFS = "bridge_proof";
     private static final String PREF_SHADE_ENABLED = "shade_enabled";
@@ -105,27 +106,26 @@ public class BridgeService extends Service {
                 Log.w("MotionArt", "bridge fetch rejected for non-SystemUI caller");
                 return null;
             }
+            // The companion is authoritative about its current track: only
+            // ever serve artwork belonging to it. With no live session,
+            // serve nothing rather than resurrecting an old cached track.
+            TrackIdentity current = PlaybackListenerService.currentIdentity();
+            if (current == null) return null;
             PayloadEnvelope env = LatestArtwork.get();
-            if (env == null && PlaybackListenerService.currentIdentity() == null) {
-                // No live session: never resurrect an old cached track.
-                return null;
-            }
-            if (env == null) {
-                // Companion process restarted: fall back to the encrypted
-                // cache entry for the live track and repopulate memory.
+            if (env == null || !current.trackKey.equals(env.trackKey)) {
+                // In-memory slot empty (companion restart) or still holding
+                // the previous track: fall back to the encrypted cache
+                // entry for the live track and repopulate memory.
                 try {
-                    TrackIdentity current = PlaybackListenerService.currentIdentity();
-                    if (current != null) {
-                        env = ArtworkCache.getInstance(BridgeService.this)
-                                .getBestForTrack(current.trackKey);
-                    }
+                    env = ArtworkCache.getInstance(BridgeService.this)
+                            .getBestForTrack(current.trackKey);
                 } catch (Throwable t) {
                     Log.w("MotionArt", "cache fetch failed: " + t);
                     return null;
                 }
                 if (env != null) LatestArtwork.put(env);
             }
-            if (env == null) return null;
+            if (env == null || !current.trackKey.equals(env.trackKey)) return null;
 
             boolean shadeEnabled = getSharedPreferences(PREFS, MODE_PRIVATE)
                     .getBoolean(PREF_SHADE_ENABLED, false);
@@ -134,7 +134,7 @@ public class BridgeService extends Service {
                     .getBoolean("motionart_enabled", true);
             try {
                 if (TransportSelector.useSharedMemory(env.data.length)) {
-                    return shmBundle(env, shadeEnabled, playing, enabled);
+                    return shmBundle(env, current.trackKey, shadeEnabled, playing, enabled);
                 }
             } catch (Exception e) {
                 Log.w("MotionArt", "shared memory bundle failed, serving inline", e);
@@ -148,11 +148,13 @@ public class BridgeService extends Service {
             bundle.putBoolean(KEY_SHADE_ENABLED, shadeEnabled);
             bundle.putBoolean(KEY_PLAYING, playing);
             bundle.putBoolean(KEY_ENABLED, enabled);
+            bundle.putString(KEY_CURRENT_TRACK_KEY, current.trackKey);
             return bundle;
         }
     };
 
-    private synchronized Bundle shmBundle(PayloadEnvelope env, boolean shadeEnabled,
+    private synchronized Bundle shmBundle(PayloadEnvelope env, String currentTrackKey,
+                                          boolean shadeEnabled,
                                           boolean playing, boolean enabled) throws Exception {
         SharedMemory shm = SharedMemory.create("motionart-payload", env.data.length);
         try {
@@ -175,6 +177,7 @@ public class BridgeService extends Service {
         bundle.putBoolean(KEY_SHADE_ENABLED, shadeEnabled);
         bundle.putBoolean(KEY_PLAYING, playing);
         bundle.putBoolean(KEY_ENABLED, enabled);
+        bundle.putString(KEY_CURRENT_TRACK_KEY, currentTrackKey);
         return bundle;
     }
 

@@ -57,6 +57,26 @@ final class TrackIdentity {
         return parts[0].replaceAll("\\s+", " ").trim();
     }
 
+    /**
+     * Loose compatibility between two track keys from different sources
+     * (companion MediaSession metadata vs SystemUI MediaData): exact
+     * match, or title and artist each containing the other, as in
+     * CommunityCanvasIndex matching. Malformed keys only match exactly.
+     */
+    static boolean keysCompatible(String a, String b) {
+        if (a == null || b == null) return false;
+        if (a.equals(b)) return true;
+        String[] pa = a.split("\\|", -1);
+        String[] pb = b.split("\\|", -1);
+        if (pa.length != 2 || pb.length != 2) return false;
+        if (pa[0].isEmpty() || pa[1].isEmpty() || pb[0].isEmpty() || pb[1].isEmpty()) {
+            return false;
+        }
+        boolean titleOk = pa[0].contains(pb[0]) || pb[0].contains(pa[0]);
+        boolean artistOk = pa[1].contains(pb[1]) || pb[1].contains(pa[1]);
+        return titleOk && artistOk;
+    }
+
     /** Case, accents, and punctuation folded away for comparison. */
     static String normalize(String s) {
         if (s == null) return "";

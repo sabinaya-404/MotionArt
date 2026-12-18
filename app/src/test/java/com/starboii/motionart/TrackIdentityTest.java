@@ -91,4 +91,27 @@ public class TrackIdentityTest {
         assertTrue(a != null && b != null);
         assertTrue(!a.trackKey.equals(b.trackKey));
     }
+
+    @Test
+    public void keysCompatibleMatchesExactAndContainment() {
+        assertTrue(TrackIdentity.keysCompatible(
+                "blinding lights|the weeknd", "blinding lights|the weeknd"));
+        // Panel-side source may drop/add a credit prefix or title suffix.
+        assertTrue(TrackIdentity.keysCompatible(
+                "blinding lights|weeknd", "blinding lights|the weeknd"));
+        assertTrue(TrackIdentity.keysCompatible(
+                "stronger official video|kanye west", "stronger|kanye west"));
+    }
+
+    @Test
+    public void keysCompatibleRejectsDifferentTracks() {
+        assertTrue(!TrackIdentity.keysCompatible(
+                "timeless|the weeknd", "blinding lights|the weeknd"));
+        assertTrue(!TrackIdentity.keysCompatible(
+                "blinding lights|someone else", "blinding lights|the weeknd"));
+        assertTrue(!TrackIdentity.keysCompatible(null, "a|b"));
+        assertTrue(!TrackIdentity.keysCompatible("a|b", null));
+        assertTrue(!TrackIdentity.keysCompatible("malformed", "other"));
+        assertTrue(TrackIdentity.keysCompatible("malformed", "malformed"));
+    }
 }

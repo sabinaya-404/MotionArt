@@ -248,8 +248,10 @@ final class SystemUiHook {
         // With no payload yet, native stock artwork stays (FR-011).
         if (ipcDrawable == null) return;
         if (mediaData != null) {
-            String currentKey = mediaTrackKey(mediaData);
-            if (currentKey == null || !currentKey.equals(ipcTrackKey)) {
+            // Advisory only: the bridge already guarantees this payload
+            // belongs to the companion's current track. Reject only when
+            // the panel positively shows a different track.
+            if (trackMismatch(mediaTrackKey(mediaData), ipcTrackKey)) {
                 if (!mismatchLogged) {
                     mismatchLogged = true;
                     Diag.log("cached artwork does not match current track, keeping stock");
@@ -320,16 +322,21 @@ final class SystemUiHook {
                 lastPlaying = fetched.playing;
                 lastEnabled = fetched.enabled;
                 PayloadEnvelope env = fetched.envelope;
-                Object mdNow = lastMediaData != null ? lastMediaData.get() : null;
-                if (mdNow != null) {
-                    String currentKey = mediaTrackKey(mdNow);
-                    if (currentKey == null || !currentKey.equals(env.trackKey)) {
-                        if (!mismatchLogged) {
-                            mismatchLogged = true;
-                            Diag.log("ipc payload track mismatch, keeping stock");
-                        }
-                        return;
+                if (fetched.currentTrackKey != null
+                        && !fetched.currentTrackKey.equals(env.trackKey)) {
+                    if (!mismatchLogged) {
+                        mismatchLogged = true;
+                        Diag.log("ipc payload is not the companion current track, keeping stock");
                     }
+                    return;
+                }
+                Object mdNow = lastMediaData != null ? lastMediaData.get() : null;
+                if (mdNow != null && trackMismatch(mediaTrackKey(mdNow), env.trackKey)) {
+                    if (!mismatchLogged) {
+                        mismatchLogged = true;
+                        Diag.log("ipc payload track mismatch, keeping stock");
+                    }
+                    return;
                 }
                 if (ipcTrackKey != null && !env.trackKey.equals(ipcTrackKey)) {
                     // New track: generations restart from the companion's
@@ -361,7 +368,7 @@ final class SystemUiHook {
                         boolean lockedNow = isDeviceLocked(view.getContext());
                         Object mdPost = lastMediaData != null ? lastMediaData.get() : null;
                         String postKey = mdPost != null ? mediaTrackKey(mdPost) : null;
-                        if (postKey != null && !postKey.equals(env.trackKey)) {
+                        if (trackMismatch(postKey, env.trackKey)) {
                             if (!mismatchLogged) {
                                 mismatchLogged = true;
                                 Diag.log("ipc payload track mismatch, keeping stock");
@@ -572,18 +579,30 @@ final class SystemUiHook {
         return km != null && km.isDeviceLocked();
     }
 
+    /**
+     * True only when the panel positively identifies a different track
+     * than the payload's. An unknown panel key is not a mismatch: the
+     * bridge already vouches that the payload is the companion's
+     * current track (see FetchResult.currentTrackKey).
+     */
+    private static boolean trackMismatch(String panelKey, String payloadKey) {
+        return panelKey != null && !TrackIdentity.keysCompatible(panelKey, payloadKey);
+    }
+
     private static final class FetchResult {
         final PayloadEnvelope envelope;
         final boolean shadeEnabled;
         final boolean playing;
         final boolean enabled;
+        final String currentTrackKey;
 
         FetchResult(PayloadEnvelope envelope, boolean shadeEnabled, boolean playing,
-                    boolean enabled) {
+                    boolean enabled, String currentTrackKey) {
             this.envelope = envelope;
             this.shadeEnabled = shadeEnabled;
             this.playing = playing;
             this.enabled = enabled;
+            this.currentTrackKey = currentTrackKey;
         }
     }
 
@@ -607,7 +626,8 @@ final class SystemUiHook {
             boolean shadeEnabled = bundle.getBoolean(BridgeService.KEY_SHADE_ENABLED, false);
             boolean playing = bundle.getBoolean(BridgeService.KEY_PLAYING, false);
             return new FetchResult(env, shadeEnabled, playing,
-                    bundle.getBoolean(BridgeService.KEY_ENABLED, true));
+                    bundle.getBoolean(BridgeService.KEY_ENABLED, true),
+                    bundle.getString(BridgeService.KEY_CURRENT_TRACK_KEY));
         }
 
         byte[] data = bundle.getByteArray(BridgeService.KEY_DATA);
@@ -624,7 +644,8 @@ final class SystemUiHook {
         boolean shadeEnabled = bundle.getBoolean(BridgeService.KEY_SHADE_ENABLED, false);
         boolean playing = bundle.getBoolean(BridgeService.KEY_PLAYING, false);
         return new FetchResult(env, shadeEnabled, playing,
-                    bundle.getBoolean(BridgeService.KEY_ENABLED, true));
+                bundle.getBoolean(BridgeService.KEY_ENABLED, true),
+                bundle.getString(BridgeService.KEY_CURRENT_TRACK_KEY));
     }
 
     private static byte[] readSharedMemory(Bundle bundle) throws Exception {
