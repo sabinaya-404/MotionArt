@@ -65,12 +65,19 @@ public class CommunityCanvasIndexTest {
     }
 
     @Test
-    public void wrongArtistOrTitleStillFindsNothing() throws Exception {
+    public void wrongArtistStillFindsNothing() throws Exception {
         List<CommunityCanvasIndex.Entry> entries = CommunityCanvasIndex.parse(MANIFEST);
+        // Album fallback never crosses artists.
         assertNull(CommunityCanvasIndex.find(entries,
                 track("Dracula", "Someone Else", "Deadbeat")));
-        assertNull(CommunityCanvasIndex.find(entries,
-                track("Totally Different", "Tame Impala", "Deadbeat")));
+    }
+
+    @Test
+    public void differentTitleOnTheSameAlbumReusesTheAlbumCanvas() throws Exception {
+        List<CommunityCanvasIndex.Entry> entries = CommunityCanvasIndex.parse(MANIFEST);
+        CommunityCanvasIndex.Entry hit = CommunityCanvasIndex.find(entries,
+                track("Totally Different", "Tame Impala", "Deadbeat"));
+        assertEquals("Dracula", hit.song());
     }
 
     @Test
@@ -112,5 +119,42 @@ public class CommunityCanvasIndexTest {
         assertTrue(CommunityCanvasIndex.isMp4("https://example.test/a.MP4?x=1"));
         assertTrue(!CommunityCanvasIndex.isMp4("https://example.test/a.m3u8"));
         assertTrue(!CommunityCanvasIndex.isMp4(null));
+    }
+
+    @Test
+    public void unlistedTrackReusesItsAlbumCanvas() throws Exception {
+        // One canvas per album: a track missing from the index still gets
+        // its album's artwork from a listed sibling track.
+        List<CommunityCanvasIndex.Entry> entries = CommunityCanvasIndex.parse(MANIFEST);
+        CommunityCanvasIndex.Entry hit = CommunityCanvasIndex.find(entries,
+                track("Some Unlisted Song", "Tame Impala", "Deadbeat"));
+        assertEquals("Dracula", hit.song());
+    }
+
+    @Test
+    public void albumFallbackRequiresMatchingArtist() throws Exception {
+        List<CommunityCanvasIndex.Entry> entries = CommunityCanvasIndex.parse(MANIFEST);
+        assertNull(CommunityCanvasIndex.find(entries,
+                track("Some Unlisted Song", "Someone Else", "Deadbeat")));
+    }
+
+    @Test
+    public void albumFallbackRequiresAKnownAlbum() throws Exception {
+        List<CommunityCanvasIndex.Entry> entries = CommunityCanvasIndex.parse(MANIFEST);
+        assertNull(CommunityCanvasIndex.find(entries,
+                track("Some Unlisted Song", "Tame Impala", null)));
+    }
+
+    @Test
+    public void titleMatchWinsOverAlbumFallback() throws Exception {
+        String manifest = """
+                {"items":[
+                  {"song":"Song A","artist":"Artist","album":"Same","url":"https://example.test/a.mp4"},
+                  {"song":"Song B","artist":"Artist","album":"Same","url":"https://example.test/b.mp4"}
+                ]}""";
+        List<CommunityCanvasIndex.Entry> entries = CommunityCanvasIndex.parse(manifest);
+        CommunityCanvasIndex.Entry hit = CommunityCanvasIndex.find(entries,
+                track("Song B", "Artist", "Same"));
+        assertEquals("https://example.test/b.mp4", hit.url());
     }
 }

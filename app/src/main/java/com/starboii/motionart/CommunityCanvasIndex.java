@@ -47,6 +47,12 @@ final class CommunityCanvasIndex {
      * for it. Album is preferred, not required: some players report a
      * bogus album (Morphe can send the track title), so a title+artist
      * match without the album still counts when nothing matches it.
+     *
+     * <p>When no entry matches the track itself, falls back to the album
+     * canvas: the index lists tracks individually but the artwork is one
+     * clip per album, so an exact album + artist match reuses a sibling
+     * track's canvas. Album fallback never guesses: both albums must be
+     * known and equal.
      */
     static Entry find(List<Entry> entries, TrackIdentity identity) {
         if (entries == null || identity == null) return null;
@@ -55,21 +61,26 @@ final class CommunityCanvasIndex {
         String wantAlbum = TrackIdentity.normalize(identity.album);
         if (wantTitle.isEmpty() || wantArtist.isEmpty()) return null;
         Entry loose = null;
+        Entry albumMatch = null;
         for (Entry entry : entries) {
             String song = TrackIdentity.normalize(entry.song());
             String credited = TrackIdentity.normalize(entry.artist());
             String listed = TrackIdentity.normalize(entry.album());
-            boolean titleOk = !song.isEmpty()
-                    && (wantTitle.contains(song) || song.contains(wantTitle));
             boolean artistOk = !credited.isEmpty()
                     && (wantArtist.contains(credited) || credited.contains(wantArtist));
+            if (artistOk && !wantAlbum.isEmpty() && listed.equals(wantAlbum)
+                    && albumMatch == null) {
+                albumMatch = entry;
+            }
+            boolean titleOk = !song.isEmpty()
+                    && (wantTitle.contains(song) || song.contains(wantTitle));
             if (!titleOk || !artistOk) continue;
             if (listed.isEmpty() || wantAlbum.isEmpty() || listed.equals(wantAlbum)) {
                 return entry;
             }
             if (loose == null) loose = entry;
         }
-        return loose;
+        return loose != null ? loose : albumMatch;
     }
 
     /** True for direct MP4 clip URLs (the transcode MVP supports these first). */
