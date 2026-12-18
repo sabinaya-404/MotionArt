@@ -30,8 +30,9 @@ import java.util.List;
  *
  * <p>Behavior adapted from BitChord's CommunityCanvas + canvas playback
  * (GPL-3.0, https://github.com/kushagrasinghx/BitChord), reimplemented
- * here in Java for MotionArt; see NOTICE. HLS (.m3u8) entries are not
- * handled yet — MP4 entries only.
+ * here in Java for MotionArt; see NOTICE. MP4 entries download directly;
+ * HLS entries are assembled from their segments and remuxed to a plain
+ * MP4 before decoding (see transcodeWithFmp4).
  */
 final class LiveArtworkFetcher {
 
@@ -63,31 +64,80 @@ final class LiveArtworkFetcher {
     }
 
     /**
+     * Why a live fetch produced no GIF, so the caller can decide whether
+     * retrying the same track is worthwhile (see FetchRetryPolicy).
+     */
+    enum Failure {
+        /** The community index has no clip for this track. */
+        NO_ENTRY,
+        /** The manifest, clip download, or a local I/O step failed. */
+        DOWNLOAD_FAILED,
+        /** The clip downloaded but transcoding produced no GIF. */
+        TRANSCODE_FAILED
+    }
+
+    /** Outcome of a live fetch: GIF bytes, or the failure kind. */
+    static final class Result {
+        final byte[] gif;
+        final Failure failure;
+
+        private Result(byte[] gif, Failure failure) {
+            this.gif = gif;
+            this.failure = failure;
+        }
+
+        static Result success(byte[] gif) {
+            return new Result(gif, null);
+        }
+
+        static Result failed(Failure failure) {
+            return new Result(null, failure);
+        }
+    }
+
+    /**
      * Returns transcoded GIF bytes for the track's community clip, or null
-     * when the index has no MP4 clip for it or any step fails. Expected
+     * when the index has no clip for it or any step fails. Expected
      * misses are logged, not thrown.
      */
     static byte[] fetchLiveGif(Context context, TrackIdentity identity) {
+        return fetchLiveGifResult(context, identity).gif;
+    }
+
+    /** Like {@link #fetchLiveGif} but reports why a fetch failed. */
+    static Result fetchLiveGifResult(Context context, TrackIdentity identity) {
+        List<CommunityCanvasIndex.Entry> entries = manifest();
+        if (entries.isEmpty()) {
+            // No index at all is a fetch problem, not a stable miss.
+            Log.i(TAG, "live-artwork: manifest unavailable for key="
+                    + identity.trackKey);
+            return Result.failed(Failure.DOWNLOAD_FAILED);
+        }
         CommunityCanvasIndex.Entry entry =
-                CommunityCanvasIndex.find(manifest(), identity);
+                CommunityCanvasIndex.find(entries, identity);
         if (entry == null) {
             Log.i(TAG, "live-artwork: no community entry for key=" + identity.trackKey);
-            return null;
+            return Result.failed(Failure.NO_ENTRY);
         }
         File temp = null;
+        boolean downloaded = false;
         try {
             temp = File.createTempFile("live-artwork", ".mp4", context.getCacheDir());
             if (!downloadSource(entry.url(), temp)) {
                 Log.i(TAG, "live-artwork: download failed or too large: " + entry.song());
-                return null;
+                return Result.failed(Failure.DOWNLOAD_FAILED);
             }
+            downloaded = true;
             byte[] gif = transcode(temp);
             Log.i(TAG, "live-artwork: transcoded key=" + identity.trackKey
                     + (gif == null ? " failed" : " bytes=" + gif.length));
-            return gif;
+            return gif == null
+                    ? Result.failed(Failure.TRANSCODE_FAILED)
+                    : Result.success(gif);
         } catch (Exception e) {
             Log.w(TAG, "live-artwork: fetch failed key=" + identity.trackKey, e);
-            return null;
+            return Result.failed(downloaded
+                    ? Failure.TRANSCODE_FAILED : Failure.DOWNLOAD_FAILED);
         } finally {
             if (temp != null) {
                 //noinspection ResultOfMethodCallIgnored

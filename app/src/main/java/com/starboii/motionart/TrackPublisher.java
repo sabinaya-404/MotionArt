@@ -23,6 +23,13 @@ final class TrackPublisher {
     private String lastPublishedKey;
     private String providerAttemptedKey;
     private String liveAttemptedKey;
+    // Last live-fetch failure for a track, so publishIfChanged can retry
+    // it after the policy delay instead of never trying that track again
+    // within this listener connection.
+    private String liveFailureKey;
+    private FetchRetryPolicy.Kind liveFailureKind;
+    private int liveFailureCount;
+    private long liveNextAttemptAtMs;
     // Tracks whose bake is currently running, so one track never bakes
     // twice concurrently. Cleared when the bake finishes, success or
     // failure: the cached variant itself is the guard against re-baking,
@@ -46,10 +53,18 @@ final class TrackPublisher {
         lastPublishedKey = null;
         providerAttemptedKey = null;
         liveAttemptedKey = null;
+        clearLiveFailureState(null);
     }
 
     synchronized void publishIfChanged(TrackIdentity identity) throws Exception {
-        if (identity == null || identity.trackKey.equals(lastPublishedKey)) return;
+        if (identity == null) return;
+        if (identity.trackKey.equals(lastPublishedKey)) {
+            // Same track seen again (metadata/playback tick): a live fetch
+            // that failed earlier may be due for its retry by now. The
+            // schedule guard itself decides in-flight / not-due / resolved.
+            scheduleLiveFetch(identity);
+            return;
+        }
 
         PayloadEnvelope live = cache.getVariant(identity.trackKey, LIVE);
         if (live != null && PayloadEnvelope.FORMAT_GIF.equals(live.format)) {
@@ -59,6 +74,9 @@ final class TrackPublisher {
                 PlaybackListenerService.recordOutcome(identity.trackKey,
                         ArtworkOutcome.Kind.LIVE_ANIMATION);
                 lastPublishedKey = identity.trackKey;
+                // Cached live artwork resolves this track: no fetch needed.
+                liveAttemptedKey = identity.trackKey;
+                clearLiveFailureState(identity.trackKey);
                 return;
             } catch (Exception e) {
                 // Corrupt live variant: fall through to baked/static below.
@@ -173,18 +191,29 @@ final class TrackPublisher {
 
     /**
      * Fetches and transcodes the track's genuine live clip in the background.
-     * One attempt per track at a time; failure clears the attempt marker so
-     * a later play retries, mirroring the provider path.
+     * One attempt in flight per track; a failure records its kind and arms
+     * the retry delay (see FetchRetryPolicy) instead of giving up on the
+     * track, so a later tick of the same track retries when due.
      */
     private void scheduleLiveFetch(TrackIdentity identity) {
         if (identity.trackKey.equals(liveAttemptedKey)) return;
+        boolean failedBefore = identity.trackKey.equals(liveFailureKey);
+        if (!FetchRetryPolicy.shouldSchedule(
+                failedBefore ? liveFailureKind : null,
+                failedBefore ? liveFailureCount : 0,
+                failedBefore ? liveNextAttemptAtMs : 0,
+                System.currentTimeMillis())) {
+            return;
+        }
         liveAttemptedKey = identity.trackKey;
         providerExecutor.execute(() -> {
-            byte[] gif = LiveArtworkFetcher.fetchLiveGif(appContext, identity);
-            if (gif == null) {
-                clearLiveAttempt(identity);
+            LiveArtworkFetcher.Result result =
+                    LiveArtworkFetcher.fetchLiveGifResult(appContext, identity);
+            if (result.gif == null) {
+                recordLiveFailure(identity, toRetryKind(result.failure));
                 return;
             }
+            byte[] gif = result.gif;
             try {
                 GifHeader.validateForTransport(PayloadEnvelope.FORMAT_GIF, gif);
                 long generation = counter.next();
@@ -199,10 +228,11 @@ final class TrackPublisher {
                     // reason is not clobbered by a stale completion.
                     Log.i(TAG, "live result not published, track changed: "
                             + identity.trackKey);
-                    clearLiveAttempt(identity);
+                    resolveLiveAttempt(identity);
                     return;
                 }
                 boolean stored = LatestArtwork.put(env);
+                clearLiveFailureState(identity.trackKey);
                 PlaybackListenerService.recordOutcome(identity.trackKey,
                         ArtworkOutcome.Kind.LIVE_ANIMATION);
                 GifHeader.Info info = GifHeader.parse(gif);
@@ -212,16 +242,63 @@ final class TrackPublisher {
                         + " stored=" + stored);
             } catch (Throwable t) {
                 Log.w(TAG, "live fetch failed key=" + identity.trackKey, t);
-                clearLiveAttempt(identity);
+                recordLiveFailure(identity, FetchRetryPolicy.Kind.TRANSCODE_FAILED);
             }
         });
     }
 
-    private void clearLiveAttempt(TrackIdentity identity) {
-        synchronized (TrackPublisher.this) {
-            if (identity.trackKey.equals(liveAttemptedKey)) {
-                liveAttemptedKey = null;
-            }
+    /**
+     * Records a failed live attempt for the track and arms its retry time.
+     * Consecutive failures of the same track accumulate; a different
+     * track's failure starts its own count.
+     */
+    private synchronized void recordLiveFailure(TrackIdentity identity,
+                                                FetchRetryPolicy.Kind kind) {
+        if (identity.trackKey.equals(liveAttemptedKey)) {
+            liveAttemptedKey = null;
+        }
+        if (identity.trackKey.equals(liveFailureKey)) {
+            liveFailureCount++;
+        } else {
+            liveFailureKey = identity.trackKey;
+            liveFailureCount = 1;
+        }
+        liveFailureKind = kind;
+        liveNextAttemptAtMs = System.currentTimeMillis()
+                + FetchRetryPolicy.retryDelayMs(kind, liveFailureCount);
+        Log.i(TAG, "live fetch failed key=" + identity.trackKey
+                + " kind=" + kind + " failures=" + liveFailureCount
+                + " retryInMs=" + FetchRetryPolicy.retryDelayMs(kind, liveFailureCount));
+    }
+
+    /** Clears the in-flight marker and failure state for a resolved track. */
+    private synchronized void resolveLiveAttempt(TrackIdentity identity) {
+        if (identity.trackKey.equals(liveAttemptedKey)) {
+            liveAttemptedKey = null;
+        }
+        clearLiveFailureState(identity.trackKey);
+    }
+
+    /** Clears failure state; a null key clears it unconditionally. */
+    private synchronized void clearLiveFailureState(String trackKey) {
+        if (trackKey == null || trackKey.equals(liveFailureKey)) {
+            liveFailureKey = null;
+            liveFailureKind = null;
+            liveFailureCount = 0;
+            liveNextAttemptAtMs = 0;
+        }
+    }
+
+    private static FetchRetryPolicy.Kind toRetryKind(LiveArtworkFetcher.Failure failure) {
+        if (failure == null) return FetchRetryPolicy.Kind.TRANSIENT;
+        switch (failure) {
+            case NO_ENTRY:
+                return FetchRetryPolicy.Kind.NO_ENTRY;
+            case TRANSCODE_FAILED:
+                return FetchRetryPolicy.Kind.TRANSCODE_FAILED;
+            case DOWNLOAD_FAILED:
+            default:
+                return FetchRetryPolicy.Kind.TRANSIENT;
         }
     }
 
