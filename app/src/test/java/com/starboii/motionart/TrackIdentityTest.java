@@ -93,6 +93,23 @@ public class TrackIdentityTest {
     }
 
     @Test
+    public void albumKeyIsSharedAcrossAnAlbum() {
+        TrackIdentity a = TrackIdentity.from("Heartless", "The Weeknd", "After Hours", 0);
+        TrackIdentity b = TrackIdentity.from("Blinding Lights", "The Weeknd", "After Hours", 0);
+        assertNotNull(a);
+        assertNotNull(b);
+        assertEquals(a.albumKey(), b.albumKey());
+        assertEquals("album|after hours|the weeknd", a.albumKey());
+    }
+
+    @Test
+    public void albumKeyIsNullWithoutUsableAlbum() {
+        assertNull(TrackIdentity.from("Song", "Artist", null, 0).albumKey());
+        assertNull(TrackIdentity.from("Song", "Artist", "  ", 0).albumKey());
+        assertNull(TrackIdentity.from("Song", "Artist", "!!!", 0).albumKey());
+    }
+
+    @Test
     public void keysCompatibleMatchesExactAndContainment() {
         assertTrue(TrackIdentity.keysCompatible(
                 "blinding lights|the weeknd", "blinding lights|the weeknd"));

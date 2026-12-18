@@ -39,6 +39,21 @@ final class TrackIdentity {
         return new TrackIdentity(key, title, artist, album, durationMs);
     }
 
+    /**
+     * Storage identity shared by every track on the same album by the
+     * same primary artist, for album-level artwork (one canvas per
+     * album). Null when the player reported no usable album; a bogus
+     * album (some players send the track title) just degrades to a
+     * per-track key, which is harmless.
+     */
+    String albumKey() {
+        if (album == null || album.isBlank()) return null;
+        String normAlbum = normalize(album);
+        String normArtist = normalize(artist);
+        if (normAlbum.isEmpty() || normArtist.isEmpty()) return null;
+        return "album|" + normAlbum + "|" + normArtist;
+    }
+
     /** Strips packaging noise players add to titles (suffixes, brackets, pipes). */
     static String cleanedTitle(String raw) {
         if (raw == null) return "";

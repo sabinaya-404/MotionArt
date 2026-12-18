@@ -119,6 +119,17 @@ public class BridgeService extends Service {
                 try {
                     env = ArtworkCache.getInstance(BridgeService.this)
                             .getBestForTrack(current.trackKey);
+                    if (env == null && current.albumKey() != null) {
+                        // Shared album canvas: rewrap under this track's key.
+                        PayloadEnvelope albumLive = ArtworkCache
+                                .getInstance(BridgeService.this)
+                                .getVariant(current.albumKey(), ArtworkCache.LIVE_VARIANT);
+                        if (albumLive != null
+                                && PayloadEnvelope.FORMAT_GIF.equals(albumLive.format)) {
+                            env = PayloadEnvelope.create(albumLive.generation,
+                                    current.trackKey, albumLive.format, albumLive.data);
+                        }
+                    }
                 } catch (Throwable t) {
                     Log.w("MotionArt", "cache fetch failed: " + t);
                     return null;

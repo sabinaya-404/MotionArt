@@ -84,6 +84,32 @@ final class TrackPublisher {
                         + identity.trackKey, e);
             }
         }
+        // Album-level live artwork: one canvas per album, transcoded once
+        // and shared by every track on it (stored under the album key).
+        String albumKey = identity.albumKey();
+        if (albumKey != null) {
+            PayloadEnvelope albumLive = cache.getVariant(albumKey, LIVE);
+            if (albumLive != null && PayloadEnvelope.FORMAT_GIF.equals(albumLive.format)) {
+                try {
+                    GifHeader.validateForTransport(albumLive.format, albumLive.data);
+                    long generation = counter.next();
+                    PayloadEnvelope env = PayloadEnvelope.create(generation,
+                            identity.trackKey, PayloadEnvelope.FORMAT_GIF, albumLive.data);
+                    boolean stored = LatestArtwork.put(env);
+                    PlaybackListenerService.recordOutcome(identity.trackKey,
+                            ArtworkOutcome.Kind.LIVE_ANIMATION);
+                    lastPublishedKey = identity.trackKey;
+                    liveAttemptedKey = identity.trackKey;
+                    clearLiveFailureState(identity.trackKey);
+                    Log.i(TAG, "published track key=" + identity.trackKey
+                            + " gen=" + generation + " via=live-album stored=" + stored);
+                    return;
+                } catch (Exception e) {
+                    Log.w(TAG, "album live variant unusable, falling back key="
+                            + identity.trackKey, e);
+                }
+            }
+        }
         PayloadEnvelope baked = cache.getVariant(identity.trackKey, BAKED);
         if (baked != null && PayloadEnvelope.FORMAT_GIF.equals(baked.format)) {
             try {
@@ -219,7 +245,16 @@ final class TrackPublisher {
                 long generation = counter.next();
                 PayloadEnvelope env = PayloadEnvelope.create(
                         generation, identity.trackKey, PayloadEnvelope.FORMAT_GIF, gif);
-                cache.putVariant(env, LIVE);
+                String albumKey = identity.albumKey();
+                if (albumKey != null) {
+                    // Store once per album; sibling tracks rewrap this copy
+                    // at publish time instead of each storing their own.
+                    PayloadEnvelope albumEnv = PayloadEnvelope.create(
+                            generation, albumKey, PayloadEnvelope.FORMAT_GIF, gif);
+                    cache.putVariant(albumEnv, LIVE);
+                } else {
+                    cache.putVariant(env, LIVE);
+                }
                 TrackIdentity nowCurrent = PlaybackListenerService.currentIdentity();
                 if (nowCurrent == null || !nowCurrent.trackKey.equals(identity.trackKey)) {
                     // Track changed while fetching: keep the variant cached
