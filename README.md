@@ -1,56 +1,139 @@
-# MotionArt
+<div align="center">
+  <img src="docs/logo.svg" width="150" alt="MotionArt icon">
+  <h1>MotionArt</h1>
+  <hr>
+  <p><strong>Bring motion to your lock screen: animated music artwork in HyperOS, powered by LSPosed</strong></p>
+  <p>
+    <a href="https://github.com/sabinaya-404/MotionArt/releases/latest"><img src="https://img.shields.io/github/v/release/sabinaya-404/MotionArt" alt="Latest release"></a>
+    <a href="LICENSE"><img src="https://img.shields.io/github/license/sabinaya-404/MotionArt" alt="License"></a>
+    <img src="https://img.shields.io/badge/Platform-Android-green" alt="Platform Android">
+    <img src="https://img.shields.io/badge/Framework-LSPosed-7C3AED" alt="Framework LSPosed">
+    <img src="https://img.shields.io/badge/ROM-HyperOS%201-E76F51" alt="ROM HyperOS 1">
+    <a href="https://github.com/sabinaya-404/MotionArt/actions/workflows/build.yml"><img src="https://github.com/sabinaya-404/MotionArt/actions/workflows/build.yml/badge.svg" alt="Build"></a>
+  </p>
+</div>
 
-Bring motion to your lock screen.
+**Status:** Latest release `v1.0.0` (2026-12-18, modern libxposed API). Verified by the maintainer on one device and ROM; reports from other devices are welcome (see below).
 
-MotionArt is an Android LSPosed module that displays animated music artwork inside the native Xiaomi HyperOS lock-screen media player, while preserving playback controls and stock behaviour. When no suitable artwork is available, the original static artwork stays.
+## What it does
 
-## Status
+HyperOS's lock-screen media player shows a static cover. MotionArt hooks SystemUI at runtime and swaps that artwork for an animated one, while the native player and its controls stay exactly as they are:
 
-Version 1.0.0, released 2026-12-18 ([GitHub release](https://github.com/sabinaya-404/MotionArt/releases/tag/v1.0.0)). Verified working on the target device: the guarded SystemUI hook, generic playback detection, real static covers via Cover Art Archive with procedural motion on the lockscreen (notification shade static unless the opt-in toggle is enabled), companion-to-SystemUI payload transfer (Binder plus shared memory for large payloads), and the encrypted local artwork cache. Genuine animated artwork is fetched from the community canvas index (MP4 and HLS clips, transcoded on-device to a looping GIF), shared across an album, and preferred over baked animation and static covers; the companion app shows the reason for each track's artwork. Payloads over 16 MB are rejected. GitHub Actions runs the unit tests and a debug build on every push to `main`. See `docs/01-project-planning/project-charter.md` and `docs/02-requirements/requirements.md` for scope, `docs/decision.md` for the running decision log, and the roadmap below for what comes next.
+- Pulls artwork from a companion app over Binder (shared memory for large payloads), validates it (hash, track identity, generation, size bounds) and applies it only to the `album_art` view.
+- Shows genuine live artwork from the community canvas index: MP4 and HLS clips are downloaded and transcoded on-device into a looping GIF. Artwork is one per album, so it is fetched once and shared by every track on that album.
+- Falls back to procedural zoom/pan motion over the static cover (baked on-device), then to the static cover from Cover Art Archive, and finally to the stock artwork.
+- Keeps an encrypted artwork cache (Keystore-backed AES-GCM) and restores stock artwork on every failure path.
 
-## Install
+Nothing in `/system` is modified, and the module can be switched off at any time.
 
-Download `app-release.apk` from the [latest release](https://github.com/sabinaya-404/MotionArt/releases/latest), install it, enable MotionArt in LSPosed with scope set to SystemUI, then restart SystemUI (or reboot) so the module loads. In the companion app, grant notification access and allow MotionArt under HyperOS autostart settings; playback detection needs both. Releases are signed by the project owner; updates must be installed over the same signature.
+## Screenshots
 
-## Target
+### Lock Screen
+
+**Before (stock)**
+
+![Before - Lock Screen](docs/screenshots/before_lockscreen.jpg)
+
+**After (live artwork)**
+
+![After - Lock Screen](docs/screenshots/after_lockscreen.jpg)
+
+### Notification Shade
+
+![Notification Shade](docs/screenshots/after_shade.jpg)
+
+## Tested on
 
 - Redmi Note 11 4G (`spes`, model `2201117TG`)
 - Xiaomi.eu HyperOS 1, build `V816.0.11.0.TGKMIXM`
 - Android 13 / API 33
 - LSPosed (modern libxposed API), scope `com.android.systemui`
 
-Other devices and HyperOS versions are not supported yet.
+Other devices and HyperOS versions have not been tested and may not work. The hook installs only on the verified build profile; anything else stays stock.
 
-## Build
+### Community reports
 
-You need JDK 17 and an Android SDK with platform android-36 installed. Point `local.properties` at your SDK (`sdk.dir=your_sdk_dir_here`), then:
+Devices and ROMs that users have actually tried (newest first).
 
-```powershell
-.\gradlew.bat :app:testDebugUnitTest :app:assembleDebug
+| Device | ROM | Android | Result | Notes |
+| --- | --- | --- | --- | --- |
+| - | - | - | No community reports yet. | - |
+
+## Install
+
+Requires an LSPosed host (Zygisk build recommended) and notification access for the companion.
+
+**Download:** [Latest release](https://github.com/sabinaya-404/MotionArt/releases/latest)
+
+1. Download and install the APK from the Releases page.
+2. Open LSPosed Manager.
+3. Enable MotionArt and select **System UI** in its scope.
+4. Restart SystemUI or reboot the device.
+5. In the MotionArt companion, grant **notification access** and allow MotionArt under HyperOS **autostart** settings.
+6. Play music and lock the phone.
+
+### Build from source
+
+Requires JDK 17 and the Android SDK (platform 36).
+
+```bash
+git clone https://github.com/sabinaya-404/MotionArt.git
+cd MotionArt
+./gradlew :app:testDebugUnitTest :app:assembleDebug
 ```
 
-On Linux or macOS, run `./gradlew :app:testDebugUnitTest :app:assembleDebug` instead. In CI, `ANDROID_HOME` replaces `local.properties`.
+On Windows use `gradlew.bat` instead. The debug APK lands in `app/build/outputs/apk/debug/`.
 
-The debug APK lands in `app/build/outputs/apk/debug/`.
+### Release build
 
-## Setup and disabling
+Release builds are signed when a gitignored `keystore.properties` exists in the repo root (never commit it). It must define:
 
-Install the APK, enable MotionArt in LSPosed with scope set to SystemUI, then restart SystemUI (or reboot) so the module loads. In the companion app, grant notification access and allow MotionArt under HyperOS autostart settings; playback detection needs both.
+```properties
+storeFile=C:/path/to/motionart-release.jks
+storePassword=<store password>
+keyAlias=<key alias>
+keyPassword=<key password>
+```
 
-To disable animation without restarting anything, turn off **Enable MotionArt** in the companion. Toggling the module in LSPosed manager has no immediate effect on an already-running SystemUI: it takes effect on the next SystemUI restart or reboot (observed on the target device, 2026-12-17). Re-enabling works the same way.
+Use forward slashes in `storeFile`: backslashes are escape sequences in `.properties` files. Without the file the release build is unsigned.
 
-## Roadmap
+```bash
+./gradlew :app:assembleRelease
+```
 
-Future updates may include, in rough order of intent:
+The signed APK lands in `app/build/outputs/apk/release/`. Rename it to `MotionArt-v<versionName>.apk` before attaching it to a GitHub release.
 
-- **MotionArt Studio:** a separate companion app for preparing artwork (community canvas or local video in, MotionArt-ready GIF out) that hands off to MotionArt via file import.
-- **Measured budgets:** the soak-derived latency, memory and battery numbers were waived for v1 and will be measured post-release, plus cache-eviction testing at the 64 MB bound.
-- **Immersive presentation (FR-042):** enlarged, Apple Music-style lock-screen artwork.
-- **Wider device support (FR-044):** HyperOS versions and devices beyond the verified target build.
-- **Per-player verified support (FR-045):** claims for specific players beyond generic detection.
-- **More artwork sources (FR-046):** additional animated providers only if a legitimate source with defensible terms is recorded; the community canvas index is the current one.
-- **Video artwork rendering (FR-043):** only if a real need appears; SystemUI currently renders GIF only.
+## Test on your device and report back
 
-## Licence
+MotionArt is verified only on the device and ROM listed under "Tested on". Failed hooks never crash SystemUI: a hook that cannot attach is skipped and the rest still installs.
 
-GNU General Public License, version 3. See `LICENSE` and `NOTICE`.
+1. Install the latest release APK, enable MotionArt in LSPosed with **System UI** in scope, and restart SystemUI or reboot.
+2. Grant notification access in the companion, then play music and lock the phone.
+3. Check the lock screen: live artwork, baked motion, or stock. The companion shows the reason for the current track ("Artwork: ...").
+4. Open the **LSPosed log**, filter by `MotionArt`, and copy the `MotionArt:` lines (the `hook=... ok/failed` and `artwork applied` lines are the important ones).
+5. [Open an issue](https://github.com/sabinaya-404/MotionArt/issues/new) and paste the following filled in:
+
+   ```
+   Device (name + codename):
+   ROM (name + version):
+   Android version:
+   Working? (yes/no, and where you checked: lock screen / notification shade)
+   MotionArt log lines:
+   <paste here>
+   ```
+
+## Disabling the module
+
+Turn off **Enable MotionArt** in the companion to stop animation immediately, no restart needed. To disable the module itself, turn it off in LSPosed Manager and restart SystemUI (or reboot): the change applies on the next SystemUI start.
+
+## Notes
+
+The design record lives in `docs/decision.md`, requirements in `docs/02-requirements/requirements.md`, and provider terms in `docs/03-architecture/provider-terms.md`.
+
+## Credits and license
+
+The artwork shown belongs to its respective owners. Live artwork comes from the community canvas index, and matching/fetch behavior was adapted from [BitChord](https://github.com/kushagrasinghx/BitChord) (GPL-3.0) as noted in `NOTICE`.
+
+MotionArt is licensed under GPL-3.0 (see `LICENSE`).
+
+This project is not affiliated with Xiaomi, Google, YouTube Music, or any artwork provider. Use it at your own risk.
