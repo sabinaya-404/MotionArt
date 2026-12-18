@@ -94,19 +94,53 @@ final class SystemUiHook {
     private static final Set<ImageView> DETACH_STOP_VIEWS =
             Collections.synchronizedSet(Collections.newSetFromMap(new WeakHashMap<>()));
 
+    // Companion signals a fresh publish here; we then pull as usual. The
+    // bind/attach/keyguard pull triggers remain as fallback. Created
+    // lazily on connect: instantiating a Binder Stub in a static field
+    // would break host-JVM unit tests that load this class.
+    private static volatile IMotionArtArtworkCallback.Stub artworkCallback;
+
+    private static IMotionArtArtworkCallback.Stub artworkCallback() {
+        IMotionArtArtworkCallback.Stub callback = artworkCallback;
+        if (callback == null) {
+            callback = new IMotionArtArtworkCallback.Stub() {
+                @Override
+                public void onArtworkPublished(long generation, String trackKey) {
+                    Diag.log("artwork published gen=" + generation
+                            + " key=" + trackKey + ", fetching");
+                    scheduleFetch();
+                }
+            };
+            artworkCallback = callback;
+        }
+        return callback;
+    }
+
     private static final ServiceConnection BRIDGE_CONNECTION = new ServiceConnection() {
         @Override
         public void onServiceConnected(ComponentName name, IBinder service) {
             bridge = IMotionArtBridge.Stub.asInterface(service);
             Diag.log("bridge connected");
+            try {
+                bridge.registerArtworkCallback(artworkCallback());
+            } catch (Throwable t) {
+                Diag.log("artwork callback register failed: " + t);
+            }
             writeHealth();
             scheduleFetch();
         }
 
         @Override
         public void onServiceDisconnected(ComponentName name) {
+            IMotionArtBridge old = bridge;
             bridge = null;
             bindRequested = false;
+            if (old != null && artworkCallback != null) {
+                try {
+                    old.unregisterArtworkCallback(artworkCallback);
+                } catch (Throwable ignored) {
+                }
+            }
         }
     };
 

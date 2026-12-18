@@ -34,4 +34,37 @@ public class LatestArtworkTest {
     public void rejectsNull() {
         assertEquals(false, LatestArtwork.put(null));
     }
+
+    @Test
+    public void notifiesListenerOnlyForAcceptedPublishes() {
+        LatestArtwork.clear();
+        java.util.List<String> events = new java.util.ArrayList<>();
+        LatestArtwork.setListener((generation, trackKey) ->
+                events.add(generation + "|" + trackKey));
+        try {
+            assertTrue(LatestArtwork.put(envelope(1)));
+            // Same generation again: rejected as stale, no second signal.
+            assertEquals(false, LatestArtwork.put(envelope(1)));
+            assertEquals(1, events.size());
+            assertEquals("1|track", events.get(0));
+        } finally {
+            LatestArtwork.setListener(null);
+            LatestArtwork.clear();
+        }
+    }
+
+    @Test
+    public void listenerFailureDoesNotFailThePublish() {
+        LatestArtwork.clear();
+        LatestArtwork.setListener((generation, trackKey) -> {
+            throw new RuntimeException("listener boom");
+        });
+        try {
+            assertTrue(LatestArtwork.put(envelope(1)));
+            assertEquals(1, LatestArtwork.get().generation);
+        } finally {
+            LatestArtwork.setListener(null);
+            LatestArtwork.clear();
+        }
+    }
 }

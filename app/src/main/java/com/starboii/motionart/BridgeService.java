@@ -6,6 +6,7 @@ import android.os.Bundle;
 import android.os.IBinder;
 import android.os.Parcel;
 import android.os.RemoteException;
+import android.os.RemoteCallbackList;
 import android.os.SharedMemory;
 import android.system.OsConstants;
 import android.util.Log;
@@ -41,6 +42,13 @@ public class BridgeService extends Service {
     // Closed after the transaction that carried it has been marshalled.
     private volatile SharedMemory pendingClose;
 
+    // SystemUI listeners for "a new payload was published" signals.
+    private final RemoteCallbackList<IMotionArtArtworkCallback> callbacks =
+            new RemoteCallbackList<>();
+
+    private final LatestArtwork.Listener publishListener =
+            (generation, trackKey) -> broadcastPublished(generation, trackKey);
+
     private final IMotionArtBridge.Stub binder = new IMotionArtBridge.Stub() {
         @Override
         public boolean onTransact(int code, Parcel data, Parcel reply, int flags)
@@ -71,6 +79,24 @@ public class BridgeService extends Service {
                     .putInt(HookHealth.KEY_FAILURES, failures)
                     .putBoolean(HookHealth.KEY_DISABLED, disabled)
                     .apply();
+        }
+
+        @Override
+        public void registerArtworkCallback(IMotionArtArtworkCallback callback) {
+            if (!isSystemUiCaller()) {
+                Log.w("MotionArt", "callback register rejected for non-SystemUI caller");
+                return;
+            }
+            if (callback != null) callbacks.register(callback);
+        }
+
+        @Override
+        public void unregisterArtworkCallback(IMotionArtArtworkCallback callback) {
+            if (!isSystemUiCaller()) {
+                Log.w("MotionArt", "callback unregister rejected for non-SystemUI caller");
+                return;
+            }
+            if (callback != null) callbacks.unregister(callback);
         }
 
         @Override
@@ -150,6 +176,38 @@ public class BridgeService extends Service {
         bundle.putBoolean(KEY_PLAYING, playing);
         bundle.putBoolean(KEY_ENABLED, enabled);
         return bundle;
+    }
+
+    @Override
+    public void onCreate() {
+        super.onCreate();
+        // Any accepted publish (live, baked, provider, cache warm) signals
+        // registered SystemUI listeners so the hook pulls without waiting
+        // for the next panel bind.
+        LatestArtwork.setListener(publishListener);
+    }
+
+    @Override
+    public void onDestroy() {
+        LatestArtwork.setListener(null);
+        callbacks.kill();
+        super.onDestroy();
+    }
+
+    private void broadcastPublished(long generation, String trackKey) {
+        int count = callbacks.beginBroadcast();
+        try {
+            for (int i = 0; i < count; i++) {
+                try {
+                    callbacks.getBroadcastItem(i)
+                            .onArtworkPublished(generation, trackKey);
+                } catch (RemoteException e) {
+                    Log.w("MotionArt", "artwork callback failed: " + e.getMessage());
+                }
+            }
+        } finally {
+            callbacks.finishBroadcast();
+        }
     }
 
     @Override
