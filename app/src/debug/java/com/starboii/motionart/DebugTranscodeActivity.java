@@ -49,6 +49,15 @@ public class DebugTranscodeActivity extends Activity {
                     }
                     gif = LiveArtworkFetcher.fetchLiveGif(this, identity);
                 }
+                if (gif != null && extras != null && extras.getBoolean("save")) {
+                    // Lets a host pull the produced GIF (run-as) and inspect
+                    // its frames off-device instead of guessing from logs.
+                    try (java.io.FileOutputStream out = new java.io.FileOutputStream(
+                            new File(getCacheDir(), "debug-live.gif"))) {
+                        out.write(gif);
+                    }
+                    Log.i(TAG, "debug-transcode: saved debug-live.gif");
+                }
                 Log.i(TAG, "debug-transcode: result "
                         + (gif == null ? "null" : "bytes=" + gif.length));
             } catch (Throwable t) {
