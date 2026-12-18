@@ -26,22 +26,6 @@ HyperOS's lock-screen media player shows a static cover. MotionArt hooks SystemU
 
 Nothing in `/system` is modified, and the module can be switched off at any time.
 
-## Screenshots
-
-### Lock Screen
-
-**Before (stock)**
-
-![Before - Lock Screen](docs/screenshots/before_lockscreen.jpg)
-
-**After (live artwork)**
-
-![After - Lock Screen](docs/screenshots/after_lockscreen.jpg)
-
-### Notification Shade
-
-![Notification Shade](docs/screenshots/after_shade.jpg)
-
 ## Tested on
 
 - Redmi Note 11 4G (`spes`, model `2201117TG`)
