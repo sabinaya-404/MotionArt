@@ -27,4 +27,18 @@ public class SurfacePolicyTest {
         assertFalse(SurfacePolicy.shouldAnimate(false, true, false)); // shade opted-in paused
         assertFalse(SurfacePolicy.shouldAnimate(false, false, true)); // shade default
     }
+
+    @Test
+    public void batterySaverBlocksOnlyWhenOptedInAndActive() {
+        // Opted in + saver on -> blocked everywhere applies.
+        assertFalse(SurfacePolicy.shouldApplyWithBattery(true, false, true, true));
+        assertFalse(SurfacePolicy.shouldApplyWithBattery(false, true, true, true));
+        // Opted in but saver off -> normal behavior.
+        assertTrue(SurfacePolicy.shouldApplyWithBattery(true, false, true, false));
+        // Not opted in -> saver state irrelevant.
+        assertTrue(SurfacePolicy.shouldApplyWithBattery(true, false, false, true));
+        assertTrue(SurfacePolicy.shouldApplyWithBattery(false, true, false, true));
+        // Shade default still blocked regardless of saver.
+        assertFalse(SurfacePolicy.shouldApplyWithBattery(false, false, true, false));
+    }
 }

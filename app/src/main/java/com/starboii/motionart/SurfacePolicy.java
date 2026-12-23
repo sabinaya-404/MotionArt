@@ -21,4 +21,16 @@ final class SurfacePolicy {
         return playing && shouldApply(deviceLocked, shadeEnabled);
     }
 
+    /**
+     * Battery-saver gate: when the user opts in and the device is in
+     * power-save mode, artwork is not applied so animation stops and
+     * decoding work is avoided. Compression of the check into one
+     * place keeps the hook simple.
+     */
+    static boolean shouldApplyWithBattery(boolean deviceLocked, boolean shadeEnabled,
+                                          boolean batterySaverEnabled, boolean deviceInSaver) {
+        return shouldApply(deviceLocked, shadeEnabled)
+                && !(batterySaverEnabled && deviceInSaver);
+    }
+
 }
