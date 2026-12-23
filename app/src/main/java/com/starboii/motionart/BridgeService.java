@@ -33,9 +33,11 @@ public class BridgeService extends Service {
     static final String KEY_PLAYING = "playing";
     static final String KEY_ENABLED = "motionart_enabled";
     static final String KEY_CURRENT_TRACK_KEY = "current_track_key";
+    static final String KEY_BATTERY_SAVER_ENABLED = "battery_saver_enabled";
 
     private static final String PREFS = "bridge_proof";
     private static final String PREF_SHADE_ENABLED = "shade_enabled";
+    private static final String PREF_BATTERY_SAVER_ENABLED = "battery_saver_enabled";
     private static final String HEALTH_PREFS = "hook_health";
 
     private static final String SYSTEMUI_PACKAGE = "com.android.systemui";
@@ -143,9 +145,12 @@ public class BridgeService extends Service {
             boolean playing = PlaybackListenerService.isCurrentPlaying();
             boolean enabled = getSharedPreferences(PREFS, MODE_PRIVATE)
                     .getBoolean("motionart_enabled", true);
+            boolean batterySaverEnabled = getSharedPreferences(PREFS, MODE_PRIVATE)
+                    .getBoolean(PREF_BATTERY_SAVER_ENABLED, false);
             try {
                 if (TransportSelector.useSharedMemory(env.data.length)) {
-                    return shmBundle(env, current.trackKey, shadeEnabled, playing, enabled);
+                    return shmBundle(env, current.trackKey, shadeEnabled, playing,
+                            enabled, batterySaverEnabled);
                 }
             } catch (Exception e) {
                 Log.w("MotionArt", "shared memory bundle failed, serving inline", e);
@@ -159,6 +164,7 @@ public class BridgeService extends Service {
             bundle.putBoolean(KEY_SHADE_ENABLED, shadeEnabled);
             bundle.putBoolean(KEY_PLAYING, playing);
             bundle.putBoolean(KEY_ENABLED, enabled);
+            bundle.putBoolean(KEY_BATTERY_SAVER_ENABLED, batterySaverEnabled);
             bundle.putString(KEY_CURRENT_TRACK_KEY, current.trackKey);
             return bundle;
         }
@@ -166,7 +172,8 @@ public class BridgeService extends Service {
 
     private synchronized Bundle shmBundle(PayloadEnvelope env, String currentTrackKey,
                                           boolean shadeEnabled,
-                                          boolean playing, boolean enabled) throws Exception {
+                                          boolean playing, boolean enabled,
+                                          boolean batterySaverEnabled) throws Exception {
         SharedMemory shm = SharedMemory.create("motionart-payload", env.data.length);
         try {
             ByteBuffer buffer = shm.map(
@@ -188,6 +195,7 @@ public class BridgeService extends Service {
         bundle.putBoolean(KEY_SHADE_ENABLED, shadeEnabled);
         bundle.putBoolean(KEY_PLAYING, playing);
         bundle.putBoolean(KEY_ENABLED, enabled);
+        bundle.putBoolean(KEY_BATTERY_SAVER_ENABLED, batterySaverEnabled);
         bundle.putString(KEY_CURRENT_TRACK_KEY, currentTrackKey);
         return bundle;
     }
