@@ -223,3 +223,7 @@ Owner decision: v1 is tagged without the soak-derived numeric budgets. The funct
 ## 2026-12-18: v1.0.0 released
 
 Version 1.0.0 (versionCode 2) is tagged and published with the signed APK attached to the GitHub release. The release build was installed over the debug build after an uninstall and verified on the target device: hook loaded on the HyperOS 1 profile, bridge connected, live HLS artwork fetched and applied through the publish callback, and baked animation applied. Signing uses the owner-held keystore outside the repository (SHA-256 2e19558a0c7bb30094996327d9a09db284056098325fe31f5d1c11f6e9410aec); every future update must be signed with the same key. Post-release follow-ups: measure the waived Q5 budgets, test cache eviction, and bump the deprecated setup-java action in CI.
+
+## 2026-12-18: battery-saver pause added (post-v1)
+
+Optional companion toggle "Pause artwork in Battery Saver" (default off). When on and the device is in power-save mode, the hook restores stock artwork instead of applying or animating, checked on every apply/fetch path via `PowerManager.isPowerSaveMode()`. No effect when the toggle is off. A low-battery threshold gate was considered and deferred: the saver-mode signal is the platform's canonical low-power state.
