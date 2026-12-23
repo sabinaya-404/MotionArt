@@ -140,5 +140,15 @@ public class MainActivity extends Activity {
                     ? "Notification shade animation on."
                     : "Notification shade animation off (static artwork). Lock screen always animates.");
         });
+        Switch batterySaverSwitch = findViewById(R.id.batterySaverSwitch);
+        SharedPreferences batterySaverPrefs = getSharedPreferences(PREFS, MODE_PRIVATE);
+        batterySaverSwitch.setChecked(
+                batterySaverPrefs.getBoolean("battery_saver_enabled", false));
+        batterySaverSwitch.setOnCheckedChangeListener((button, checked) -> {
+            batterySaverPrefs.edit().putBoolean("battery_saver_enabled", checked).apply();
+            status.setText(checked
+                    ? "Artwork will pause while Battery Saver is on."
+                    : "Battery Saver pause off.");
+        });
     }
 }
