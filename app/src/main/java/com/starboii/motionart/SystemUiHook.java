@@ -5,6 +5,7 @@ import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.content.ServiceConnection;
+import android.os.PowerManager;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.drawable.Animatable;
@@ -82,6 +83,7 @@ final class SystemUiHook {
     private static volatile boolean lastShadeEnabled;
     private static volatile boolean lastPlaying;
     private static volatile boolean lastEnabled = true;
+    private static volatile boolean lastBatterySaverEnabled;
     private static volatile String lastAppliedSource;
     private static volatile long lastAppliedGeneration = -1;
     private static volatile long lastAppliedAtMs;
@@ -238,7 +240,8 @@ final class SystemUiHook {
         }
 
         boolean locked = isDeviceLocked(hostContext);
-        if (!SurfacePolicy.shouldApply(locked, lastShadeEnabled)) {
+        if (!SurfacePolicy.shouldApplyWithBattery(locked, lastShadeEnabled,
+                lastBatterySaverEnabled, isDeviceInSaver(hostContext))) {
             restoreStock(albumView);
             return;
         }
@@ -321,6 +324,7 @@ final class SystemUiHook {
                 lastShadeEnabled = fetched.shadeEnabled;
                 lastPlaying = fetched.playing;
                 lastEnabled = fetched.enabled;
+                lastBatterySaverEnabled = fetched.batterySaverEnabled;
                 PayloadEnvelope env = fetched.envelope;
                 if (fetched.currentTrackKey != null
                         && !fetched.currentTrackKey.equals(env.trackKey)) {
@@ -376,7 +380,9 @@ final class SystemUiHook {
                             restoreStock(view);
                         } else if (!lastEnabled) {
                             restoreStock(view);
-                        } else if (SurfacePolicy.shouldApply(lockedNow, lastShadeEnabled)) {
+                        } else if (SurfacePolicy.shouldApplyWithBattery(lockedNow,
+                                lastShadeEnabled, lastBatterySaverEnabled,
+                                isDeviceInSaver(view.getContext()))) {
                             boolean animate = SurfacePolicy.shouldAnimate(
                                     lockedNow, lastShadeEnabled, lastPlaying);
                             applyDrawable(view, anim, source, env.generation, animate);
@@ -579,6 +585,12 @@ final class SystemUiHook {
         return km != null && km.isDeviceLocked();
     }
 
+    private static boolean isDeviceInSaver(Context context) {
+        PowerManager pm = (PowerManager)
+                context.getSystemService(Context.POWER_SERVICE);
+        return pm != null && pm.isPowerSaveMode();
+    }
+
     /**
      * True only when the panel positively identifies a different track
      * than the payload's. An unknown panel key is not a mismatch: the
@@ -594,14 +606,16 @@ final class SystemUiHook {
         final boolean shadeEnabled;
         final boolean playing;
         final boolean enabled;
+        final boolean batterySaverEnabled;
         final String currentTrackKey;
 
         FetchResult(PayloadEnvelope envelope, boolean shadeEnabled, boolean playing,
-                    boolean enabled, String currentTrackKey) {
+                    boolean enabled, boolean batterySaverEnabled, String currentTrackKey) {
             this.envelope = envelope;
             this.shadeEnabled = shadeEnabled;
             this.playing = playing;
             this.enabled = enabled;
+            this.batterySaverEnabled = batterySaverEnabled;
             this.currentTrackKey = currentTrackKey;
         }
     }
@@ -627,6 +641,7 @@ final class SystemUiHook {
             boolean playing = bundle.getBoolean(BridgeService.KEY_PLAYING, false);
             return new FetchResult(env, shadeEnabled, playing,
                     bundle.getBoolean(BridgeService.KEY_ENABLED, true),
+                    bundle.getBoolean(BridgeService.KEY_BATTERY_SAVER_ENABLED, false),
                     bundle.getString(BridgeService.KEY_CURRENT_TRACK_KEY));
         }
 
@@ -645,6 +660,7 @@ final class SystemUiHook {
         boolean playing = bundle.getBoolean(BridgeService.KEY_PLAYING, false);
         return new FetchResult(env, shadeEnabled, playing,
                 bundle.getBoolean(BridgeService.KEY_ENABLED, true),
+                bundle.getBoolean(BridgeService.KEY_BATTERY_SAVER_ENABLED, false),
                 bundle.getString(BridgeService.KEY_CURRENT_TRACK_KEY));
     }
 
